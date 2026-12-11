@@ -23,7 +23,6 @@ pub enum Op {
     ReLU,
     Sigmoid(Tensor),
     Softmax(Tensor, usize),
-    MSE(usize),
 }
 
 impl std::fmt::Display for Op {
@@ -45,7 +44,6 @@ impl std::fmt::Display for Op {
             Op::ReLU => write!(f, "ReLU"),
             Op::Sigmoid(n) => write!(f, "Sigmoid({n})"),
             Op::Softmax(n, dim) => write!(f, "Softmax({n},{dim})"),
-            Op::MSE(n) => write!(f, "MSE({n})"),
         }
     }
 }

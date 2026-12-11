@@ -12,39 +12,29 @@ impl Backward for Op {
         match self {
             // Addition backward
             // 1.0 * grad for both previous tensors
-            Op::Add => {
+            // d(a ± b)/da = 1, d(a ± b)/db = ±1, each reduced to that input's shape
+            Op::Add | Op::Sub => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                t._prev[0].add_to_grad(grad.clone());
-                t._prev[1].add_to_grad(grad);
+                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let sign = if matches!(self, Op::Sub) { -1.0 } else { 1.0 };
+                let gb = grad.iter().map(|g| sign * g).collect();
+                a.add_to_grad(sum_to_shape(grad, &tensor.shape, &a.shape));
+                b.add_to_grad(sum_to_shape(gb, &tensor.shape, &b.shape));
             }
 
-            // Addition backward
-            // 1.0 * grad for both previous tensors
-            Op::Sub => {
-                let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
-                t._prev[0].add_to_grad(grad.clone());
-                t._prev[1].add_to_grad(grad);
-            }
-
-            // Multiplication backward
-            // a * b
-            // da = b * grad
-            // db = a * grad
+            // d(a * b)/da = b, d(a * b)/db = a, each taken at the output shape, then reduced
             Op::Mul => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let l_item = t._prev[0].item();
-                let r_item = t._prev[1].item();
-                t._prev[0].add_to_grad(
-                    r_item
-                        .iter()
-                        .zip(grad.clone())
-                        .map(|(a, b)| a * b)
-                        .collect(),
-                );
-                t._prev[1].add_to_grad(l_item.iter().zip(grad).map(|(a, b)| a * b).collect());
+                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let out = &tensor.shape;
+                let a_vals = a.expand(out).item();
+                let b_vals = b.expand(out).item();
+                let ga = grad.iter().zip(&b_vals).map(|(g, bv)| g * bv).collect();
+                let gb = grad.iter().zip(&a_vals).map(|(g, av)| g * av).collect();
+                a.add_to_grad(sum_to_shape(ga, out, &a.shape));
+                b.add_to_grad(sum_to_shape(gb, out, &b.shape));
             }
 
             Op::Sum { dim, keepdim } => {
@@ -115,10 +105,10 @@ impl Backward for Op {
             Op::Pow(n) => {
                 let t = tensor.inner.borrow();
                 let n = *n;
+                let data = t._prev[0].item();
                 let grad = t.grad.clone().unwrap();
                 t._prev[0].add_to_grad(
-                    t.data
-                        .iter()
+                    data.iter()
                         .zip(grad)
                         .map(|(x, g)| n as f64 * x.powi(n - 1) * g)
                         .collect(),
@@ -164,8 +154,9 @@ impl Backward for Op {
                 let t = tensor.inner.borrow();
                 let mut prev = t._prev[0].inner.borrow_mut();
                 let grad = prev.grad.as_mut().unwrap();
-                for (i, g) in grad.iter_mut().enumerate() {
-                    *g = if t.data[i] > 0.0 { 1.0 } else { 0.0 }
+                let outer_grad = t.grad.clone().unwrap();
+                for (i, (g, og)) in grad.iter_mut().zip(outer_grad).enumerate() {
+                    *g = if t.data[i] > 0.0 { 1.0 * og } else { 0.0 }
                 }
             }
 
@@ -174,10 +165,13 @@ impl Backward for Op {
             // dx(sigmoid) function:    exp(-x) / (1 + exp(-x))^2
             Op::Sigmoid(x) => {
                 let t = tensor.inner.borrow();
-                let e_x = (-x.clone()).exp();
-                let res = e_x.clone() / (e_x + 1.0 as f64).pow(2);
+                let sigmoid: Vec<f64> = t.data.clone();
                 let grad = t.grad.clone().unwrap();
-                let dx = grad.iter().zip(res.item()).map(|(a, b)| a * b).collect();
+                let dx = grad
+                    .iter()
+                    .zip(sigmoid)
+                    .map(|(a, b)| a * (b * (1. - b)))
+                    .collect();
                 t._prev[0].add_to_grad(dx);
             }
 
@@ -198,16 +192,27 @@ impl Backward for Op {
                 let a = crate::tensor(&jacobian, &[n, n]).t();
                 t._prev[0].add_to_grad(a.item());
             }
-
-            Op::MSE(n) => {
-                let t = tensor.inner.borrow();
-                let t_prev = t._prev[0].inner.borrow();
-                let t_sub = t_prev._prev[0].inner.borrow();
-                let grad = (t_sub._prev[0].clone() - t_sub._prev[1].clone()) * n.to_owned();
-                drop(t_sub);
-                drop(t_prev);
-                t._prev[0].add_to_grad(grad.item());
-            }
         }
     }
+}
+
+/// Reduces a gradient of shape `from` (an op's output) to shape `to` (one of
+/// its inputs) by summing over the dimensions that broadcasting stretched.
+fn sum_to_shape(grad: Vec<f64>, from: &[usize], to: &[usize]) -> Vec<f64> {
+    if from == to {
+        return grad;
+    }
+    let mut g = crate::tensor(&grad, from);
+    // 1. dimensions that broadcasting prepended: [3, 2] -> [2]
+    for _ in 0..(from.len() - to.len()) {
+        g = g.sum(Some(0), false);
+    }
+    // 2. dimensions that were 1 in the input and got stretched: [3, 2] -> [1, 2]
+    for (d, &size) in to.iter().enumerate() {
+        if size == 1 && g.shape[d] > 1 {
+            g = g.sum(Some(d), true);
+        }
+    }
+    debug_assert_eq!(g.shape, to, "sum_to_shape: ended with the wrong shape");
+    g.item()
 }
