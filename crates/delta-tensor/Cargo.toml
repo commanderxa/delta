@@ -19,6 +19,8 @@ cuda = ["dep:cudarc"]
 [dependencies]
 # internal packages
 delta-core = { workspace = true }
+delta-cpu = { workspace = true }
+delta-cuda = { workspace = true }
 
 # external packages
 rand = { workspace = true }

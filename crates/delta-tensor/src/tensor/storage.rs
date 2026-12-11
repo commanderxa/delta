@@ -1,5 +1,6 @@
 #[cfg(feature = "cuda")]
 use cudarc::driver::CudaSlice;
+use delta_cpu::storage::CPUStorage;
 
 #[cfg(feature = "cuda")]
 use crate::tensor::storage_impl::CUDAStorage;
@@ -8,7 +9,7 @@ use crate::{
     device::Device,
     tensor::{
         repr::TensorRepr,
-        storage_impl::{CPUStorage, StorageRepr},
+        // storage_impl::{CPUStorage, StorageRepr},
     },
 };
 

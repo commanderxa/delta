@@ -151,6 +151,8 @@ version = "0.1.0"
 dependencies = [
  "cudarc",
  "delta-core",
+ "delta-cpu",
+ "delta-cuda",
  "float8",
  "half",
  "num-traits",
