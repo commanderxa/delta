@@ -1,12 +1,13 @@
 use std::{
     cell::RefCell,
+    collections::HashSet,
     f64::consts::E,
     fmt::Display,
-    ops::{Add, Div, Mul, Neg, Range, Sub},
+    ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Range, Sub, SubAssign},
     rc::Rc,
 };
 
-use crate::{backward::Backward, op::Op, tensor_data::TensorData};
+use crate::{backward::Backward, op::Op, tensor, tensor_data::TensorData};
 
 #[derive(Clone, Debug, PartialEq)]
 /// # Tensor
@@ -448,15 +449,15 @@ impl Tensor {
     /// Add a `Vec<f64>` value to the gradient inside the `TensorData`.
     pub(crate) fn add_to_grad(&self, data: Vec<f64>) {
         let mut t = self.inner.borrow_mut();
-        t.grad = Some(
-            t.grad
-                .clone()
-                .unwrap()
-                .iter()
-                .zip(data)
-                .map(|(a, b)| a + b)
-                .collect(),
+        let grad = t.grad.as_mut().expect("add_to_grad: tensor has no grad");
+        assert_eq!(
+            grad.len(),
+            data.len(),
+            "add_to_grad: gradient length mismatch"
         );
+        for (g, d) in grad.iter_mut().zip(data) {
+            *g += d;
+        }
     }
 
     /// Returns the gradient vector.
@@ -491,8 +492,17 @@ impl Tensor {
             "grad can be implicitly created only for scalar outputs"
         );
 
+        let mut visited = HashSet::new();
+        let mut order = Vec::new();
+        build_topo(self, &mut visited, &mut order);
+
         self.add_to_grad(vec![1.0]);
-        self._backward()
+        for node in order.iter().rev() {
+            let op = node.inner.borrow()._op.clone();
+            if let Some(op) = op {
+                op.backward(node);
+            }
+        }
     }
 
     /// Backward private
@@ -523,35 +533,35 @@ impl Tensor {
     ///
     /// Returns Tensor
     fn multicast_op(a: Tensor, b: Tensor, op: Op) -> Tensor {
-        let mut a = a;
-        let mut b = b;
-        // check whether to expand any of variables
-        if a.shape != b.shape {
-            // if `a` tensor is bigger => expand `b`
-            // else expand `a`
-            if a.length() > b.length() {
-                b = b.expand(&a.shape);
-            } else {
-                a = a.expand(&b.shape);
-            }
-        }
+        // expanded views are only used to compute the values
+        let (ea, eb) = if a.shape == b.shape {
+            (a.clone(), b.clone())
+        } else if a.length() > b.length() {
+            (a.clone(), b.expand(&a.shape))
+        } else {
+            (a.expand(&b.shape), b.clone())
+        };
 
-        let mut mask = vec![0; a.shape.len()];
-        let mut data = vec![0.0; a.length()];
+        // read storage once, not once per element
+        let a_data = ea.storage();
+        let b_data = eb.storage();
+
+        let mut mask = vec![0; ea.shape.len()];
+        let mut data = vec![0.0; ea.length()];
         // iterate over storage data
         for d in data.iter_mut() {
             // compute index of past position of data
-            let a_i = a.storage()[a
+            let a_i = a_data[ea
                 .stride
                 .iter()
                 .zip(&mask)
-                .map(|(a, b)| a * b)
+                .map(|(s, m)| s * m)
                 .sum::<usize>()];
-            let b_i = b.storage()[b
+            let b_i = b_data[eb
                 .stride
                 .iter()
                 .zip(&mask)
-                .map(|(a, b)| a * b)
+                .map(|(s, m)| s * m)
                 .sum::<usize>()];
             // write the result for particular element based on the operation
             *d = match op {
@@ -560,18 +570,18 @@ impl Tensor {
                 Op::Mul => a_i * b_i,
                 _ => unreachable!(),
             };
-            for j in (0..a.shape.len()).rev() {
-                if a.shape[j] - 1 == mask[j] {
+            for j in (0..ea.shape.len()).rev() {
+                if ea.shape[j] - 1 == mask[j] {
                     continue;
                 }
                 mask[j] += 1;
-                for k in ((j + 1)..a.shape.len()).rev() {
+                for k in (j + 1)..ea.shape.len() {
                     mask[k] = 0;
                 }
                 break;
             }
         }
-        let shape = a.shape();
+        let shape = ea.shape();
         let inner = TensorData::from_op(data, vec![a, b], op);
         Self::new(inner, &shape)
     }
@@ -774,30 +784,33 @@ impl Neg for Tensor {
     type Output = Tensor;
 
     fn neg(self) -> Self::Output {
-        self * -1.0
+        self * tensor(&[-1.0], &[1])
     }
 }
 
 macro_rules! impl_scalar_op {
-    ($trait:ident, $method:ident, $op:tt, $($t:ty),+) => {
+    ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) =>  {
         $(
             impl $trait<$t> for Tensor {
                 type Output = Tensor;
                 fn $method(self, rhs: $t) -> Self::Output {
-                    for i in 0..self.length() {
-                        self.inner.borrow_mut().data[i] $op rhs as f64;
-                    }
-                    self
+                    self $op tensor(&[rhs as f64], &[1])
+                }
+            }
+
+            impl $atrait<$t> for Tensor {
+                fn $amethod(&mut self, rhs: $t) {
+                    *self = self.clone() $op rhs;
                 }
             }
         )+
     };
 }
 
-impl_scalar_op!(Add, add, +=, i32, i64, f32, f64, usize);
-impl_scalar_op!(Sub, sub, -=, i32, i64, f32, f64, usize);
-impl_scalar_op!(Mul, mul, *=, i32, i64, f32, f64, usize);
-impl_scalar_op!(Div, div, /=, i32, i64, f32, f64, usize);
+impl_scalar_op!(Add, add, AddAssign, add_assign, +, i32, i64, f32, f64, usize);
+impl_scalar_op!(Sub, sub, SubAssign, sub_assign, -, i32, i64, f32, f64, usize);
+impl_scalar_op!(Mul, mul, MulAssign, mul_assign, *, i32, i64, f32, f64, usize);
+impl_scalar_op!(Div, div, DivAssign, div_assign, /, i32, i64, f32, f64, usize);
 
 impl Display for Tensor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -890,4 +903,14 @@ macro_rules! count_shape {
         <[()]>::len(&[$($crate::count_shape![@SUBST; $element]),*])
     };
     (@SUBST; $_element:expr) => { () };
+}
+
+fn build_topo(node: &Tensor, visited: &mut HashSet<usize>, order: &mut Vec<Tensor>) {
+    if visited.insert(Rc::as_ptr(&node.inner) as usize) {
+        let prev = node.inner.borrow()._prev.clone();
+        for p in &prev {
+            build_topo(p, visited, order);
+        }
+        order.push(node.clone());
+    }
 }
