@@ -21,7 +21,7 @@ pub enum Op {
     MatMul,
     Cross,
     ReLU,
-    Sigmoid(Tensor),
+    Sigmoid,
     Softmax(Tensor, usize),
 }
 
@@ -42,7 +42,7 @@ impl std::fmt::Display for Op {
             Op::MatMul => write!(f, "MatMul"),
             Op::Cross => write!(f, "Cross"),
             Op::ReLU => write!(f, "ReLU"),
-            Op::Sigmoid(n) => write!(f, "Sigmoid({n})"),
+            Op::Sigmoid => write!(f, "Sigmoid"),
             Op::Softmax(n, dim) => write!(f, "Softmax({n},{dim})"),
         }
     }

@@ -163,7 +163,7 @@ impl Backward for Op {
             // Sigmoid backward
             // sigmoid function:        1 / (1 + exp(-x))
             // dx(sigmoid) function:    exp(-x) / (1 + exp(-x))^2
-            Op::Sigmoid(x) => {
+            Op::Sigmoid => {
                 let t = tensor.inner.borrow();
                 let sigmoid: Vec<f64> = t.data.clone();
                 let grad = t.grad.clone().unwrap();
