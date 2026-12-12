@@ -1,6 +1,6 @@
 
 <div align="center">
-  <img src="media/header.png" width="100%" alt="Project Header">
+  <img src="assets/header.png" width="100%" alt="Project Header">
 </div>
 
 <h1 align="left">The <b>DELTA</b> Project</h1>

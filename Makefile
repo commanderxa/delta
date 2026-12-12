@@ -1,5 +1,5 @@
 py_develop:
-	cd ./delta-py && maturin develop --uv
+	cd ./crates/delta-py && maturin develop --uv
 
 py_release:
-	cd ./delta-py && maturin build --release
+	cd ./crates/delta-py && maturin build --release
