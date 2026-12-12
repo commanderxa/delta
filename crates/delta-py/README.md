@@ -6,7 +6,7 @@ called `delta` and mirrors the PyTorch API.
 
 ## Build
 
-Requires Rust 1.100+, Python 3.10+ and [`uv`](https://docs.astral.sh/uv/).
+Requires Rust 1.100+, Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 Run from the repository root:
 
 ```sh

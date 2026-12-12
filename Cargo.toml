@@ -46,4 +46,4 @@ half = { version = "2.7.1", features = ["alloc", "num-traits"] }
 float8 = { version = "0.7.0", features = ["num-traits"] }
 num-traits = { version = "0.2.19", default-features = false }
 # python bindings
-pyo3 = { version = "0.28.2" }
+pyo3 = { version = "0.30" }

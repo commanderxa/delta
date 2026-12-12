@@ -25,12 +25,7 @@ impl From<PyReduction> for Reduction {
     }
 }
 
-#[pyclass(
-    name = "MSELoss",
-    module = "delta.nn",
-    unsendable,
-    skip_from_py_object
-)]
+#[pyclass(name = "MSELoss", module = "delta.nn", unsendable)]
 #[derive(Clone)]
 pub struct PyMSELoss {
     pub(crate) inner: MSELoss,

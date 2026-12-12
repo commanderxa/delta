@@ -1,11 +1,32 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Dependabot opens a pull request for each dependency update; CI tests it.
+# Docs: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
 updates:
-  - package-ecosystem: "rust-toolchain"
-    directory: "/" # Location of package manifests
+  # Rust crates: the workspace Cargo.toml and Cargo.lock at the root
+  - package-ecosystem: "cargo"
+    directory: "/"
     schedule:
       interval: "monthly"
+    groups:
+      # compatible updates arrive as one PR instead of one per crate
+      cargo-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # Python bindings: crates/delta-py/pyproject.toml and uv.lock
+  - package-ecosystem: "uv"
+    directory: "/crates/delta-py"
+    schedule:
+      interval: "monthly"
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # versions of the actions used in .github/workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns: ["*"]
