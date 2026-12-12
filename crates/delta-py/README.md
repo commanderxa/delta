@@ -1,44 +1,55 @@
-# DELTA Python
+# delta-py
 
-Official bindings of **DELTA** Deep Learning library from `rust` to `Python`. `pyo3` library is used to create the bindings. 
+Python bindings for [DELTA](../../README.md), built with
+[PyO3](https://pyo3.rs) and [maturin](https://www.maturin.rs). The package is
+called `delta` and mirrors the PyTorch API.
 
-## Setup
+## Build
 
-This project requires the version of `Rust` >= 1.95 as well as `Python` package manager `uv` installed.
-
-Pull dependencies:
-
-```sh
-uv sync
-```
-
-> Make sure that you activated the virtual environment afterwards to run the next commands.
-
-
-To generate the bindings for release run (in the root folder [`/delta`](../delta/)):
+Requires Rust 1.100+, Python 3.10+ and [`uv`](https://docs.astral.sh/uv/).
+Run from the repository root:
 
 ```sh
-make py_release
+uv tool install maturin                 # once
+cd crates/delta-py && uv sync && cd -   # creates crates/delta-py/.venv
+source crates/delta-py/.venv/bin/activate
+make py_develop                         # build and install into the venv
 ```
 
-For development:
+To build a wheel instead, run `make py_release` and install it into another
+project:
 
 ```sh
-make py_develop
+uv pip install --force-reinstall target/wheels/delta-*.whl
 ```
 
+`--force-reinstall` matters: every build has version `0.1.0`, so without it
+pip keeps the old wheel. Restart Jupyter kernels after reinstalling.
 
-## Installation
+## Usage
 
-In order to install a python package locally (with `uv`), run (in the [project root](../delta/)):
+```python
+import delta
+import delta.nn as nn
+import delta.optim as optim
+import delta.nn.functional as F
 
-```sh
-uv add <PATH_TO_THE_PROJECT_ROOT>/target/wheels/delta-0.1.0-*.whl
+x = delta.tensor([[1.0, 2.0], [3.0, 4.0]])
+model = nn.Linear(2, 1)
+loss = nn.MSELoss()(F.sigmoid(model(x)), delta.zeros([2, 1]))
+loss.backward()
+print(model.weight.grad())  # a method for now; will become a property
 ```
 
-> Replace `<PATH_TO_THE_PROJECT_ROOT>` with the actual path.
+Import submodules as `import delta.nn as nn`; `from delta import nn`
+currently returns the raw native module, which lacks `Linear`.
+
+## Layout
+
+- `src/`: the Rust side; each Rust module registers a Python submodule
+- `python/delta/`: the Python side; pure-Python wrappers (`nn.Module`,
+  `nn.Linear`) and `.pyi` type stubs
 
 ## License
 
-This project is licensed under the terms of Apache 2.0 license.
-See the [LICENSE](../LICENSE) file for details.
+Apache License 2.0. See [LICENSE](../../LICENSE).
