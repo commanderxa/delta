@@ -10,9 +10,12 @@ A = [[1.0, -2.0, 0.5], [3.0, 1.5, -1.0]]
 W = [[0.4, -0.3], [0.8, 0.2], [-0.6, 0.5]]
 
 
-def test_grad_starts_at_zero():
+def test_grad_starts_as_none():
+    # created by the first backward, like PyTorch
     x = delta.tensor([1.0, 2.0])
-    assert x.grad == [0.0, 0.0]
+    assert x.grad is None
+    (x * x).sum().backward()
+    assert x.grad == pytest.approx([2.0, 4.0])
 
 
 def test_simple_grad():

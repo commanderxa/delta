@@ -12,7 +12,7 @@ pub trait Optim {
     /// Updates the parameters according to the gradients.
     fn step(&self);
 
-    /// Sets gradients to zero.
+    /// Drops the gradients of all parameters (`grad()` becomes `None`).
     fn zero_grad(&self);
 
     /// changes the learning rate by gamma

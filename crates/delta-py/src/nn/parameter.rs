@@ -21,7 +21,7 @@ impl PyParameter {
     // Delegate tensor methods so it behaves like a Tensor in Python
     #[getter]
     fn grad(&self) -> Option<Vec<f64>> {
-        self.inner.0.grad()
+        self.inner.0.grad().map(|g| g.to_vec())
     }
 
     fn to_list(&self) -> Vec<f64> {

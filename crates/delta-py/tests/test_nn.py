@@ -99,8 +99,10 @@ def test_mse_loss_gradient():
 
 
 def test_parameter_grad_is_property():
-    grad = nn.Linear(2, 1).weight.grad
-    assert grad == [0.0, 0.0]  # a list, like Tensor.grad, not a method
+    layer = nn.Linear(2, 1)
+    assert layer.weight.grad is None  # no backward yet
+    layer(delta.tensor([[1.0, 2.0]])).sum().backward()
+    assert layer.weight.grad == pytest.approx([1.0, 2.0])  # a property, not a method
 
 
 def test_parameter_wraps_tensor():

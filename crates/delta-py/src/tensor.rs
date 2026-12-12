@@ -50,7 +50,7 @@ impl PyTensor {
 
     #[getter]
     fn grad(&self) -> PyResult<Option<Vec<f64>>> {
-        Ok(self.inner.grad())
+        Ok(self.inner.grad().map(|g| g.to_vec()))
     }
 
     #[pyo3(signature = (*shape))]
