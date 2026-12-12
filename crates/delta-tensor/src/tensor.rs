@@ -1,6 +1,7 @@
+pub mod impl_;
 pub mod init;
 pub mod operations;
-pub mod inner;
+pub mod storage;
 
 use std::{
     cell::RefCell,
@@ -12,38 +13,31 @@ use std::{
 };
 
 use crate::{backward::Backward, op::Op, tensor};
-use inner::TensorImpl;
+use impl_::TensorImpl;
 
-#[derive(Clone, Debug, PartialEq)]
+type TensorImplRef = Rc<RefCell<TensorImpl>>;
+
+#[derive(Clone, Debug)]
 /// # Tensor
 ///
 /// ### Holds the reference to the inner data inside.
 ///
 /// See the documentation for `TensorImpl`.
 pub struct Tensor {
-    pub inner: Rc<RefCell<TensorImpl>>,
-    pub shape: Vec<usize>,
-    pub stride: Vec<usize>,
+    pub(crate) inner: TensorImplRef,
 }
 
 impl Tensor {
     /// Creates a new instance of a `Tensor`.
-    pub fn new(inner: TensorImpl, shape: &[usize]) -> Self {
-        let mut stride = vec![1; shape.len()];
-        // compute stride
-        for i in (0..shape.len() - 1).rev() {
-            stride[i] = shape[i + 1] * stride[i + 1];
-        }
+    pub fn new(inner: TensorImpl) -> Self {
         Self {
             inner: Rc::new(RefCell::new(inner)),
-            shape: shape.to_vec(),
-            stride,
         }
     }
 
     /// Returns the shape of the tensor as vector.
     pub fn shape(&self) -> Vec<usize> {
-        self.shape.clone()
+        self.inner.borrow().shape.clone()
     }
 
     /// Returns the total length of the vector. It obtains the length by taking
@@ -51,13 +45,14 @@ impl Tensor {
     ///
     /// E.g. if the shape of the tensor is (3, 2, 3), then the length is
     /// (3 * 2 * 3) => 18.
-    pub fn length(&self) -> usize {
-        self.shape().iter().product()
+    pub fn numel(&self) -> usize {
+        let t = self.inner.borrow();
+        t.numel()
     }
 
     /// Returns the data of `Tensor` as it is stored.
     pub fn storage(&self) -> Vec<f64> {
-        self.inner.borrow().data.clone()
+        self.inner.borrow().storage.to_vec()
     }
 
     /// Fills the given empty tensor with a values with an inputted range. It
@@ -66,44 +61,27 @@ impl Tensor {
     /// E.g. if the range is (-1.0..1.0) then each value in the tensor will be
     /// between -1 and 1.
     pub(crate) fn fill_tensor(tensor: &mut TensorImpl, range: Range<f64>) {
-        for i in 0..tensor.data.len() {
+        for i in 0..tensor.storage.len() {
             let data = rand::random_range(range.clone());
-            tensor.data[i] = data;
+            tensor.storage.set(i, data);
         }
     }
 
     /// Returns an owned copy of tensor strides
-    fn stride(&self) -> Vec<usize> {
-        self.stride.clone()
+    pub fn stride(&self) -> Vec<usize> {
+        self.inner.borrow().stride.clone()
     }
 
-    /// Returns the data of the tensor.
-    pub fn item(&self) -> Vec<f64> {
-        let storage = self.storage();
-        let stride = self.stride();
-        let shape = self.shape();
-        let mut mask = vec![0; shape.len()];
-        let mut data = vec![0.0; self.length()];
-        // iterate over storage data
-        for d in data.iter_mut() {
-            // compute index of past position of data
-            *d = storage[stride.iter().zip(&mask).map(|(a, b)| a * b).sum::<usize>()];
-            // iterate over shape
-            for j in (0..shape.len()).rev() {
-                // skip the properly filled dims
-                if shape[j] - 1 == mask[j] {
-                    continue;
-                }
-                // increment the necessary mask dim
-                mask[j] += 1;
-                // set to 0 all prevous shape dims
-                for k in ((j + 1)..shape.len()).rev() {
-                    mask[k] = 0;
-                }
-                break;
-            }
+    /// Returns the elements of the tensor in logical (row-major) order.
+    pub fn to_vec(&self) -> Vec<f64> {
+        self.inner.borrow().values()
+    }
+
+    pub fn item(&self) -> f64 {
+        if self.numel() > 1 {
+            panic!("Tensor must contain a single value to call `item`!")
         }
-        data
+        self.inner.borrow().values()[0]
     }
 
     /// Defines the `Tensor` behavior.
@@ -113,7 +91,7 @@ impl Tensor {
     /// `None` if is not necessary.
     pub fn requires_grad(self, value: bool) -> Self {
         if value {
-            self.inner.borrow_mut().grad = Some(vec![0.0; self.length()]);
+            self.inner.borrow_mut().grad = Some(vec![0.0; self.numel()]);
         } else {
             self.inner.borrow_mut().grad = None;
         }
@@ -121,28 +99,30 @@ impl Tensor {
     }
 
     pub fn sum(&self, dim: Option<usize>, keepdim: bool) -> Tensor {
+        let shape = self.shape();
         match dim {
             None => {
-                let value: f64 = self.item().iter().sum();
-                let shape = if keepdim {
-                    vec![1; self.shape.len().max(1)]
+                let value: f64 = self.to_vec().iter().sum();
+                let out_shape = if keepdim {
+                    vec![1; shape.len().max(1)]
                 } else {
                     vec![1]
                 };
                 let inner = TensorImpl::from_op(
                     vec![value],
+                    &out_shape,
                     vec![self.clone()],
                     Op::Sum { dim: None, keepdim },
                 );
-                Tensor::new(inner, &shape)
+                Tensor::new(inner)
             }
             Some(dim) => {
-                assert!(dim < self.shape.len(), "sum: dim out of range");
+                assert!(dim < shape.len(), "sum: dim out of range");
 
-                let input = self.item();
-                let outer: usize = self.shape[..dim].iter().product();
-                let reduce: usize = self.shape[dim];
-                let inner: usize = self.shape[dim + 1..].iter().product();
+                let input = self.to_vec();
+                let outer: usize = shape[..dim].iter().product();
+                let reduce: usize = shape[dim];
+                let inner: usize = shape[dim + 1..].iter().product();
 
                 let mut out = vec![0.0; outer * inner];
 
@@ -157,7 +137,7 @@ impl Tensor {
                     }
                 }
 
-                let mut out_shape = self.shape.clone();
+                let mut out_shape = shape.clone();
                 if keepdim {
                     out_shape[dim] = 1;
                 } else {
@@ -169,30 +149,33 @@ impl Tensor {
 
                 let inner_data = TensorImpl::from_op(
                     out,
+                    &out_shape,
                     vec![self.clone()],
                     Op::Sum {
                         dim: Some(dim),
                         keepdim,
                     },
                 );
-                Tensor::new(inner_data, &out_shape)
+                Tensor::new(inner_data)
             }
         }
     }
 
     pub fn mean(&self, dim: Option<usize>, keepdim: bool) -> Tensor {
+        let shape = self.shape();
         match dim {
             None => {
-                let n = self.length();
+                let n = self.numel();
                 assert!(n > 0, "mean of empty tensor is undefined");
-                let value: f64 = self.item().iter().sum::<f64>() / n as f64;
-                let shape = if keepdim {
-                    vec![1; self.shape.len().max(1)]
+                let value: f64 = self.to_vec().iter().sum::<f64>() / n as f64;
+                let out_shape = if keepdim {
+                    vec![1; shape.len().max(1)]
                 } else {
                     vec![1]
                 };
                 let inner = TensorImpl::from_op(
                     vec![value],
+                    &out_shape,
                     vec![self.clone()],
                     Op::Mean {
                         dim: None,
@@ -200,15 +183,15 @@ impl Tensor {
                         count: n,
                     },
                 );
-                Tensor::new(inner, &shape)
+                Tensor::new(inner)
             }
             Some(dim) => {
-                assert!(dim < self.shape.len(), "mean: dim out of range");
+                assert!(dim < shape.len(), "mean: dim out of range");
 
-                let input = self.item();
-                let outer: usize = self.shape[..dim].iter().product();
-                let reduce: usize = self.shape[dim];
-                let inner: usize = self.shape[dim + 1..].iter().product();
+                let input = self.to_vec();
+                let outer: usize = shape[..dim].iter().product();
+                let reduce: usize = shape[dim];
+                let inner: usize = shape[dim + 1..].iter().product();
 
                 let mut out = vec![0.0; outer * inner];
 
@@ -223,7 +206,7 @@ impl Tensor {
                     }
                 }
 
-                let mut out_shape = self.shape.clone();
+                let mut out_shape = shape.clone();
                 if keepdim {
                     out_shape[dim] = 1;
                 } else {
@@ -235,6 +218,7 @@ impl Tensor {
 
                 let inner_data = TensorImpl::from_op(
                     out,
+                    &out_shape,
                     vec![self.clone()],
                     Op::Mean {
                         dim: Some(dim),
@@ -242,7 +226,7 @@ impl Tensor {
                         count: reduce,
                     },
                 );
-                Tensor::new(inner_data, &out_shape)
+                Tensor::new(inner_data)
             }
         }
     }
@@ -254,13 +238,26 @@ impl Tensor {
     ///
     /// E.g. if the shape was (2, 3) it will make (3, 2).
     pub fn transpose(&self, dim0: usize, dim1: usize) -> Self {
-        let mut t = self.clone();
-        // transpose tensor of 2 and more dimensions
-        if t.shape().len() >= 2 {
-            t.shape.swap(dim0, dim1);
-            t.stride.swap(dim0, dim1);
+        // 0-D and 1-D tensors have nothing to transpose
+        if self.shape().len() < 2 {
+            return self.clone();
         }
-        t
+        let (mut shape, mut stride, offset) = self.layout();
+        shape.swap(dim0, dim1);
+        stride.swap(dim0, dim1);
+        Self::new(TensorImpl::view_of(
+            self,
+            shape,
+            stride,
+            offset,
+            Op::Transpose { dim0, dim1 },
+        ))
+    }
+
+    /// Shape, stride and offset of this tensor, in one borrow.
+    fn layout(&self) -> (Vec<usize>, Vec<usize>, usize) {
+        let t = self.inner.borrow();
+        (t.shape.clone(), t.stride.clone(), t.offset)
     }
 
     /// Expects input to be <= 2D and transposes 0 and 1 dims.
@@ -277,26 +274,26 @@ impl Tensor {
     /// the same as the length of the previous shape.
     pub fn view(&self, shape: &[usize]) -> Self {
         assert_eq!(
-            self.length(),
+            self.numel(),
             shape.iter().product(),
             "Length of the new shape: {} does not match the length of the old one: {}",
             shape.iter().product::<usize>(),
-            self.length()
+            self.numel()
         );
-        let mut t = self.clone();
-        if self.stride.iter().product::<usize>() == 0 {
-            panic!(
-                "view size is not compatible with size and stride of input tensor. Use .reshape(...) instead"
-            );
-        }
-        let mut stride = vec![1; shape.len()];
-        // compute stride
-        for i in (0..shape.len() - 1).rev() {
-            stride[i] = shape[i + 1] * stride[i + 1];
-        }
-        t.stride = stride;
-        t.shape = shape.to_vec();
-        t
+        // a view only reinterprets the shape, so the elements must already
+        // lie in storage in row-major order (not transposed or expanded)
+        assert!(
+            self.inner.borrow().is_contiguous(),
+            "view size is not compatible with size and stride of input tensor. Use .reshape(...) instead"
+        );
+        let offset = self.inner.borrow().offset;
+        Self::new(TensorImpl::view_of(
+            self,
+            shape.to_vec(),
+            TensorImpl::contiguous_stride(shape),
+            offset,
+            Op::View,
+        ))
     }
 
     /// Reshapes the tensor.
@@ -306,69 +303,40 @@ impl Tensor {
     /// is the same as the length of the previous shape.
     pub fn reshape(&self, shape: &[usize]) -> Self {
         assert_eq!(
-            self.length(),
+            self.numel(),
             shape.iter().product(),
             "Length of the new shape: {} does not match the length of the old one: {}",
             shape.iter().product::<usize>(),
-            self.length()
+            self.numel()
         );
-        // if stride indicate that tensor wasn't expanded, then just `view` it
-        if self.stride.iter().product::<usize>() > 0 {
+        // contiguous: share the storage
+        if self.inner.borrow().is_contiguous() {
             return self.view(shape);
         }
-        let mut mask = vec![0; self.shape.len()];
-        let mut data = vec![0.0; self.length()];
-        // iterate over storage data
-        for d in data.iter_mut() {
-            // compute index of past position of data
-            *d = self.storage()[self
-                .stride
-                .iter()
-                .zip(&mask)
-                .map(|(a, b)| a * b)
-                .sum::<usize>()];
-            // iterate over shape
-            for j in (0..self.shape.len()).rev() {
-                // skip the properly filled dims
-                if self.shape[j] - 1 == mask[j] {
-                    continue;
-                }
-                // increment the necessary mask dim
-                mask[j] += 1;
-                // set to 0 all prevous shape dims
-                for k in ((j + 1)..self.shape.len()).rev() {
-                    mask[k] = 0;
-                }
-                break;
-            }
-        }
-        let mut stride = vec![1; shape.len()];
-        // compute stride
-        for i in (0..shape.len() - 1).rev() {
-            stride[i] = shape[i + 1] * stride[i + 1];
-        }
-        let mut t = self.clone();
-        t.inner.borrow_mut().data = data;
-        t.shape = shape.to_vec();
-        t.stride = stride;
-        t
+        // otherwise copy the elements, in logical order, into new storage;
+        // the logical order is unchanged, so backward is the same as `View`
+        Self::new(TensorImpl::from_op(
+            self.to_vec(),
+            shape,
+            vec![self.clone()],
+            Op::View,
+        ))
     }
 
     /// Inserts a dimension of size 1 at a specified location in shape.
     pub fn unsqueeze(&self, dim: usize) -> Self {
+        let (mut shape, mut stride, offset) = self.layout();
         assert!(
-            dim <= self.shape.len(),
+            dim <= shape.len(),
             "Dimension out of range (expected range of [0, {}])",
-            self.shape.len()
+            shape.len()
         );
-        let mut t = self.clone();
-        t.shape.insert(dim, 1);
-        let mut replica = 1;
-        if dim < self.shape.len() {
-            replica = t.stride[dim];
-        }
-        t.stride.insert(dim, replica);
-        t
+        // a size-1 dim never moves the index, any stride works; reuse the
+        // neighbour's so a contiguous tensor stays contiguous-looking
+        let replica = if dim < shape.len() { stride[dim] } else { 1 };
+        shape.insert(dim, 1);
+        stride.insert(dim, replica);
+        Self::new(TensorImpl::view_of(self, shape, stride, offset, Op::View))
     }
 
     /// Returns a tensor with all specified dimensions of shape of size 1 removed.
@@ -378,35 +346,39 @@ impl Tensor {
     ///
     /// All the specified dimensions that are more than 1 it leaves as it is.
     pub fn squeeze(&self, dim: &[usize]) -> Self {
-        let mut t = self.clone();
-        if dim.is_empty() {
-            for d in (0..t.shape.len()).rev() {
-                if t.shape[d] == 1 {
-                    t.shape.remove(d);
-                    t.stride.remove(d);
-                }
-            }
+        let (mut shape, mut stride, offset) = self.layout();
+        // dims to consider, removed from the back so earlier indices stay valid
+        let mut dims: Vec<usize> = if dim.is_empty() {
+            (0..shape.len()).collect()
         } else {
-            for d in (0..dim.len()).rev() {
-                if t.shape[d] == 1 {
-                    t.shape.remove(d);
-                    t.stride.remove(d);
-                }
+            dim.to_vec()
+        };
+        dims.sort_unstable();
+        dims.dedup();
+        for &d in dims.iter().rev() {
+            if shape[d] == 1 {
+                shape.remove(d);
+                stride.remove(d);
             }
         }
-        t
+        Self::new(TensorImpl::view_of(self, shape, stride, offset, Op::View))
     }
 
     /// Exponents each value of the `Tensor`.
     ///
     /// `exp(x)` => `e^(x)`.
     pub fn exp(&self) -> Tensor {
-        let mut data = self.item();
+        let mut data = self.to_vec();
         for item in data.iter_mut() {
             *item = E.powf(*item);
         }
-        let inner = TensorImpl::from_op(data, vec![self.clone()], Op::Exp(self.clone()));
-        Tensor::new(inner, &self.shape)
+        let inner = TensorImpl::from_op(
+            data,
+            &self.shape(),
+            vec![self.clone()],
+            Op::Exp(self.clone()),
+        );
+        Tensor::new(inner)
     }
 
     /// Exapnds tesnor along its dimensions.
@@ -419,14 +391,13 @@ impl Tensor {
             self.shape().len(),
             new_shape.len()
         );
-        let mut t = self.clone();
-        let mut _old_shape = self.shape();
+        let (mut _old_shape, mut stride, offset) = self.layout();
         // check if batch dims have to be added in th front
         let dims_to_add = new_shape.len() - _old_shape.len();
         let mut old_shape: Vec<usize> = vec![1; dims_to_add];
         // push neccessary front batch dims
         for _ in 0..dims_to_add {
-            t.stride.insert(0, t.stride[0]);
+            stride.insert(0, stride.first().copied().unwrap_or(1));
         }
         // append the rest of the shape
         old_shape.append(&mut _old_shape);
@@ -441,26 +412,29 @@ impl Tensor {
             );
             // set expanded dim strides to 0
             if old_shape[i] == 1 && new_shape[i] > 1 {
-                t.stride[i] = 0;
+                stride[i] = 0;
             }
         }
 
-        // change tensor properties
-        t.shape = new_shape.to_vec();
-        t
+        Self::new(TensorImpl::view_of(
+            self,
+            new_shape.to_vec(),
+            stride,
+            offset,
+            Op::Expand,
+        ))
     }
 
     /// Add a `Vec<f64>` value to the gradient inside the `TensorImpl`.
     pub(crate) fn add_to_grad(&self, data: Vec<f64>) {
+        self.inner.borrow_mut().add_to_grad(&data);
+    }
+
+    /// Sets the gradient to zeros (keeps `None` if the tensor has no grad).
+    pub fn zero_grad(&self) {
         let mut t = self.inner.borrow_mut();
-        let grad = t.grad.as_mut().expect("add_to_grad: tensor has no grad");
-        assert_eq!(
-            grad.len(),
-            data.len(),
-            "add_to_grad: gradient length mismatch"
-        );
-        for (g, d) in grad.iter_mut().zip(data) {
-            *g += d;
+        if t.grad.is_some() {
+            t.zero_grad();
         }
     }
 
@@ -471,7 +445,7 @@ impl Tensor {
 
     /// Replace current data inside the tensor with new `data`
     pub fn set_data(&self, data: Vec<f64>) {
-        self.inner.borrow_mut().data = data;
+        self.inner.borrow().storage.replace(data);
     }
 
     /// Powers the `Tensor`
@@ -480,10 +454,10 @@ impl Tensor {
     ///
     /// For backpropagation it stores the `n` inside the `Op::Pow(n)`.
     pub fn pow(self, n: i32) -> Tensor {
-        let data = self.item().iter().map(|a| a.powi(n)).collect::<Vec<f64>>();
+        let data = self.to_vec().iter().map(|a| a.powi(n)).collect::<Vec<f64>>();
         let shape = self.shape();
-        let inner = TensorImpl::from_op(data, vec![self], Op::Pow(n));
-        Self::new(inner, &shape)
+        let inner = TensorImpl::from_op(data, &shape, vec![self], Op::Pow(n));
+        Self::new(inner)
     }
 
     /// Backward
@@ -492,7 +466,7 @@ impl Tensor {
     /// have `requires_grad` set to `true`.
     pub fn backward(&self) {
         assert!(
-            self.length() == 1,
+            self.numel() == 1,
             "grad can be implicitly created only for scalar outputs"
         );
 
@@ -538,53 +512,22 @@ impl Tensor {
     /// Returns Tensor
     fn multicast_op(a: Tensor, b: Tensor, op: Op) -> Tensor {
         // expanded views are only used to compute the values
-        let out = broadcast_shape(&a.shape, &b.shape);
-        let ea = a.expand(&out);
-        let eb = b.expand(&out);
+        let out = broadcast_shape(&a.shape(), &b.shape());
+        let a_vals = a.expand(&out).to_vec();
+        let b_vals = b.expand(&out).to_vec();
 
-        // read storage once, not once per element
-        let a_data = ea.storage();
-        let b_data = eb.storage();
-
-        let mut mask = vec![0; ea.shape.len()];
-        let mut data = vec![0.0; ea.length()];
-        // iterate over storage data
-        for d in data.iter_mut() {
-            // compute index of past position of data
-            let a_i = a_data[ea
-                .stride
-                .iter()
-                .zip(&mask)
-                .map(|(s, m)| s * m)
-                .sum::<usize>()];
-            let b_i = b_data[eb
-                .stride
-                .iter()
-                .zip(&mask)
-                .map(|(s, m)| s * m)
-                .sum::<usize>()];
-            // write the result for particular element based on the operation
-            *d = match op {
-                Op::Add => a_i + b_i,
-                Op::Sub => a_i - b_i,
-                Op::Mul => a_i * b_i,
-                Op::Div => a_i / b_i,
+        let data = a_vals
+            .iter()
+            .zip(&b_vals)
+            .map(|(&x, &y)| match op {
+                Op::Add => x + y,
+                Op::Sub => x - y,
+                Op::Mul => x * y,
+                Op::Div => x / y,
                 _ => unreachable!(),
-            };
-            for j in (0..ea.shape.len()).rev() {
-                if ea.shape[j] - 1 == mask[j] {
-                    continue;
-                }
-                mask[j] += 1;
-                for k in (j + 1)..ea.shape.len() {
-                    mask[k] = 0;
-                }
-                break;
-            }
-        }
-        let shape = ea.shape();
-        let inner = TensorImpl::from_op(data, vec![a, b], op);
-        Self::new(inner, &shape)
+            })
+            .collect();
+        Self::new(TensorImpl::from_op(data, &out, vec![a, b], op))
     }
 
     /// Converts the tensor to a `String`, so that it can be printed.
@@ -616,7 +559,7 @@ impl Tensor {
         let conv = len / dim;
         // the length of shape vector
         let shape_size = self.shape().len();
-        let item = self.item();
+        let item = self.to_vec();
         // denote the start of the dimension
         let mut result = String::from("[");
         // iterate over the dimension => print a vector
@@ -691,7 +634,7 @@ impl Tensor {
         assert!(!tensors.is_empty(), "cat: need at least one tensor");
         assert!(dim >= -1, "cat: `dim` cannot be negative integer");
 
-        let ndim = tensors[0].shape.len();
+        let ndim = tensors[0].shape().len();
 
         let dim: usize = if dim == -1 {
             tensors[0].shape().len() - 1
@@ -709,14 +652,15 @@ impl Tensor {
         // Validate all shapes match except on `dim`
         for t in tensors.iter().skip(1) {
             assert_eq!(
-                t.shape.len(),
+                t.shape().len(),
                 ndim,
                 "cat: all tensors must have same number of dims"
             );
             for d in 0..ndim {
                 if d != dim {
                     assert_eq!(
-                        t.shape[d], tensors[0].shape[d],
+                        t.shape()[d],
+                        tensors[0].shape()[d],
                         "cat: shape mismatch on dim {}",
                         d
                     );
@@ -725,8 +669,8 @@ impl Tensor {
         }
 
         // Compute output shape
-        let mut out_shape = tensors[0].shape.clone();
-        out_shape[dim] = tensors.iter().map(|t| t.shape[dim]).sum();
+        let mut out_shape = tensors[0].shape();
+        out_shape[dim] = tensors.iter().map(|t| t.shape()[dim]).sum();
 
         // Collect contiguous data from each tensor
         let mut data = Vec::with_capacity(out_shape.iter().product());
@@ -737,18 +681,18 @@ impl Tensor {
 
         let mut items = vec![];
         for t in tensors {
-            items.push(t.item());
+            items.push(t.to_vec());
         }
         for o in 0..outer {
             for (t, item) in tensors.iter().zip(&items) {
-                let slice_len = t.shape[dim] * inner;
+                let slice_len = t.shape()[dim] * inner;
                 let offset = o * slice_len;
                 data.extend_from_slice(&item[offset..offset + slice_len]);
             }
         }
 
-        let inner_data = TensorImpl::from_op(data, tensors.to_vec(), Op::Cat { dim });
-        Tensor::new(inner_data, &out_shape)
+        let inner_data = TensorImpl::from_op(data, &out_shape, tensors.to_vec(), Op::Cat { dim });
+        Tensor::new(inner_data)
     }
 }
 

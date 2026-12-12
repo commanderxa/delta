@@ -8,7 +8,6 @@ readme = "README.md"
 repository.workspace = true
 license-file.workspace = true
 
-
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [lib]
 name = "delta_py"
@@ -24,3 +23,6 @@ default = []
 pyo3 = { workspace = true }
 # internal
 delta = { workspace = true }
+
+[lints]
+workspace = true

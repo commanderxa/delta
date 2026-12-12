@@ -27,25 +27,25 @@ impl PyTensor {
 
     #[getter]
     fn shape(&self) -> Vec<usize> {
-        self.inner.shape.clone()
+        self.inner.shape()
     }
 
     #[getter]
     fn ndim(&self) -> usize {
-        self.inner.shape.len()
+        self.inner.shape().len()
     }
 
     #[getter]
-    fn length(&self) -> usize {
-        self.inner.length()
+    fn numel(&self) -> usize {
+        self.inner.numel()
     }
 
     fn storage(&self) -> Vec<f64> {
         self.inner.storage()
     }
 
-    fn item(&self) -> Vec<f64> {
-        self.inner.item()
+    fn to_list(&self) -> Vec<f64> {
+        self.inner.to_vec()
     }
 
     #[getter]
@@ -61,7 +61,7 @@ impl PyTensor {
             shape.as_any().clone()
         };
 
-        let shape = parse_shape(&obj, self.inner.length())?;
+        let shape = parse_shape(&obj, self.inner.numel())?;
 
         Ok(Self {
             inner: self.inner.reshape(&shape),

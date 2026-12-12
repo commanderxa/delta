@@ -1,19 +1,19 @@
-use delta_tensor::{Tensor, op::Op, tensor::inner::TensorImpl};
+use delta_tensor::{Tensor, op::Op, tensor::impl_::TensorImpl};
 
 pub fn relu(x: Tensor) -> Tensor {
-    let mut data = x.item();
+    let mut data = x.to_vec();
     for item in data.iter_mut() {
         *item = if *item > 0.0 { *item } else { 0.0 }
     }
     let shape = x.shape();
-    let inner = TensorImpl::from_op(data, vec![x], Op::ReLU);
-    Tensor::new(inner, &shape)
+    let inner = TensorImpl::from_op(data, &shape, vec![x], Op::ReLU);
+    Tensor::new(inner)
 }
 
 pub fn sigmoid(x: Tensor) -> Tensor {
     let data = ((-x.clone()).exp() + 1.0 as f64).pow(-1);
-    let inner = TensorImpl::from_op(data.item(), vec![x.clone()], Op::Sigmoid);
-    Tensor::new(inner, &data.shape)
+    let inner = TensorImpl::from_op(data.to_vec(), &x.shape(), vec![x.clone()], Op::Sigmoid);
+    Tensor::new(inner)
 }
 
 pub fn softmax(x: Tensor, dim: isize) -> Tensor {
@@ -26,15 +26,15 @@ pub fn softmax(x: Tensor, dim: isize) -> Tensor {
     } else {
         dim as usize
     };
-    
+
     let mut shape2 = shape.clone();
     assert_eq!(
         dim,
         shape.len() - 1,
         "Softmax for dimensions other than the last one is not supported."
     );
-    let mut result = vec![0.0; x.length()];
-    let data = x.item();
+    let mut result = vec![0.0; x.numel()];
+    let data = x.to_vec();
     // get batch dimensions if they exist
     let mut batches: Vec<usize> = vec![];
     for i in 2..shape.len() {
@@ -59,6 +59,6 @@ pub fn softmax(x: Tensor, dim: isize) -> Tensor {
         }
     }
     // create new tensor
-    let inner = TensorImpl::from_op(result, vec![x.clone()], Op::Softmax(x, dim));
-    Tensor::new(inner, &shape)
+    let inner = TensorImpl::from_op(result, &shape, vec![x.clone()], Op::Softmax(x, dim));
+    Tensor::new(inner)
 }

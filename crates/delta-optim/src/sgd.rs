@@ -53,7 +53,7 @@ impl Optim for SGD {
                 .grad()
                 .unwrap()
                 .iter()
-                .zip(self.parameters[i].item())
+                .zip(self.parameters[i].to_vec())
                 .map(|(a, b)| {
                     // w_i = w_(i-1) - lr * grad
                     // b = w(i-1)
@@ -67,7 +67,7 @@ impl Optim for SGD {
 
     fn zero_grad(&self) {
         for i in 0..self.parameters.len() {
-            self.parameters[i].inner.borrow_mut().zero_grad();
+            self.parameters[i].zero_grad();
         }
     }
 

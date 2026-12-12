@@ -28,13 +28,13 @@ impl PyParameter {
         self.inner.0.grad()
     }
 
-    fn item(&self) -> Vec<f64> {
-        self.inner.0.item()
+    fn to_list(&self) -> Vec<f64> {
+        self.inner.0.to_vec()
     }
 
     #[getter]
     fn shape(&self) -> Vec<usize> {
-        self.inner.0.shape.clone()
+        self.inner.0.shape()
     }
 
     #[getter]
