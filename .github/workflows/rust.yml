@@ -10,37 +10,35 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-
+  test:
+    name: Build and test (Rust)
     runs-on: ubuntu-latest
-
     steps:
-      - name: Check whether Cargo.toml version changed
-        id: version_check
-        run: |
-          if git diff HEAD~1 HEAD -- Cargo.toml | grep '^[+-]version = '; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+      - uses: actions/checkout@v6
 
-      - name: Show result
-        run: echo "version changed = ${{ steps.version_check.outputs.changed }}"
+      # the runner's preinstalled Rust can be older than `rust-version`
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Update rust
-        if: steps.version_check.outputs.changed == 'true'
-        run: rustup update
-
-      - name: Output rust version
-        if: steps.version_check.outputs.changed == 'true'
-        run: rustup --version
-
-      - uses: actions/checkout@v3
+      - uses: Swatinem/rust-cache@v2
 
       - name: Build
-        if: steps.version_check.outputs.changed == 'true'
-        run: cargo build --verbose
+        run: cargo build --workspace --all-targets
 
-      - name: Run tests
-        if: steps.version_check.outputs.changed == 'true'
-        run: cargo test --verbose
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+
+  python:
+    name: Build and test (Python bindings)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: astral-sh/setup-uv@v7
+
+      # creates crates/delta-py/.venv, builds the bindings into it, runs pytest
+      - name: Test
+        run: make py_test

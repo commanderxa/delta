@@ -134,6 +134,56 @@ make py_release     # build a wheel into target/wheels
 make py_test        # build into crates/delta-py/.venv and run pytest
 ```
 
+### Docker
+
+One [`Dockerfile`](Dockerfile) with two images to use:
+
+| Target | Contains | Use it to |
+|---|---|---|
+| `dev` | Rust, Python, uv, maturin; no source | work on delta in a reproducible environment |
+| `runtime` | slim Python with the `delta` wheel installed; no Rust | run Python code that uses delta |
+
+Development:
+
+```sh
+docker build --target dev -t delta:dev .
+docker run --rm -it -v "$PWD":/workspace \
+    -v delta-target:/opt/target -v delta-cargo:/usr/local/cargo/registry \
+    delta:dev                              # then: cargo test --workspace, make py_test
+```
+
+Runtime:
+
+```sh
+docker build --target runtime -t delta .
+docker run --rm -it delta                  # Python with `import delta`
+```
+
+With [Podman](https://podman.io) (no daemon to start), the commands are the
+same with `podman` in place of `docker`. On SELinux systems (Fedora, RHEL)
+add `:Z` to the source mount so the container may read it:
+
+Development:
+
+```sh
+podman build --target dev -t delta:dev .
+podman run --rm -it -v "$PWD":/workspace:Z \
+    -v delta-target:/opt/target -v delta-cargo:/usr/local/cargo/registry \
+    delta:dev
+```
+
+Runtime:
+
+```
+podman build --target runtime -t delta .
+podman run --rm -it delta
+```
+
+The `dev` container keeps its build output and venv in `/opt` (the two
+volumes keep them between runs), so it doesn't touch `target/` or the
+`.venv` in your checkout. Rust users don't need an image: depend on the
+crates with cargo.
+
 ## Roadmap
 
 Planned next: views as proper graph nodes, gradients as tensors, a storage

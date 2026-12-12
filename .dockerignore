@@ -1,0 +1,12 @@
+# Keep the build context small: build output, venvs and VCS data are
+# rebuilt inside the image and would only slow down `docker build`.
+.git
+**/target
+debug
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.so
+**/dist
+crates/delta-py/python/delta/*.so
+assets
