@@ -18,7 +18,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       gradients of non-contiguous views (e.g. `x.t()` used directly) are wrong.
 - [x] `reshape` of an expanded tensor overwrites the shared storage of the
       original.
-- [ ] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
+- [x] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
       adding, so a ReLU input used elsewhere too loses that gradient.
 - [x] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
@@ -61,13 +61,28 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       strict `xfail`s: remove the marker when a fix makes one pass.
 - [ ] Rust panics surface as `PanicException`; return `Result` for user errors
       (shape mismatch, ...) and map them to Python exceptions.
-- [ ] `CI.yml` lives in `crates/delta-py/.github/` (never runs); a root
+- [x] `CI.yml` lives in `crates/delta-py/.github/` (never runs); a root
       `.github/workflows/CI.yml` now exists, check it builds the wheels with
       `working-directory: crates/delta-py`.
 - [ ] Later: NumPy interop (`numpy` crate) and DLPack (`__dlpack__`) for
       zero-copy exchange with PyTorch / JAX.
 - [ ] Later: `Rc<RefCell<…>>` → `Arc<…>` so classes need not be `unsendable`
       (threads, free-threaded Python).
+
+## CI / repository
+
+- [ ] Decide whether to turn on Auto-fix for pull requests (Claude Code
+      desktop app): when a CI check fails on a PR, Claude is woken up to fix
+      it. Declined for #19 for now.
+- [ ] GitHub auto-merge is off for the repo ("Allow auto-merge" in
+      Settings); turn it on if merges should happen once CI is green.
+- [ ] Re-enable PyPI publishing in `CI.yml` after renaming the package
+      (see Naming): set both `if: false` back to the tag condition.
+- [ ] Re-enable the clippy workflow (`gh workflow enable "rust-clippy analyze"`,
+      disabled by GitHub for inactivity).
+- [ ] Run `cargo fmt --all` once, then add `cargo fmt --all --check` to CI.
+- [ ] Build the 15-wheel matrix in `CI.yml` only on tags / manual runs; the
+      `python` job in `rust.yml` already checks every push.
 
 ## Roadmap (incremental, from master)
 

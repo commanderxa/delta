@@ -14,8 +14,10 @@ pub struct TensorImpl {
     pub shape: Vec<usize>,
     pub stride: Vec<usize>,
     pub offset: usize,
-    // gradients
-    pub grad: Option<Vec<f64>>,
+    // whether backward computes a gradient for this tensor
+    pub requires_grad: bool,
+    // gradient: `None` until backward first writes to it (created lazily)
+    pub grad: Option<Tensor>,
     // vector of the tensors that were used to produce this tensor
     pub prev: Vec<Tensor>,
     // operation that was used to produce this tensor
@@ -29,9 +31,23 @@ impl TensorImpl {
         TensorImpl::from_vec(data, shape)
     }
 
-    /// Sets gradients to 0
-    pub fn zero_grad(&mut self) {
-        self.grad = Some(vec![0.0; self.numel()]);
+    /// Resets the gradient, like PyTorch's `zero_grad(set_to_none)`:
+    /// `true` drops it (`None`), `false` fills an existing one with zeros.
+    pub fn zero_grad(&mut self, set_to_none: bool) {
+        if set_to_none {
+            self.grad = None;
+        } else if self.grad.is_some() {
+            self.grad = Some(Self::grad_tensor(vec![0.0; self.numel()], &self.shape));
+        }
+    }
+
+    /// A tensor to hold a gradient: a leaf that does not require a gradient
+    /// itself, so it never gets a gradient or records a graph of its own.
+    fn grad_tensor(data: Vec<f64>, shape: &[usize]) -> Tensor {
+        Tensor::new(Self {
+            requires_grad: false,
+            ..Self::from_vec(data, shape)
+        })
     }
 
     /// Sets gradients to `None`
@@ -39,7 +55,7 @@ impl TensorImpl {
         self.grad = None;
     }
 
-    pub fn set_grad(&mut self, grad: Vec<f64>) {
+    pub fn set_grad(&mut self, grad: Tensor) {
         self.grad = Some(grad);
     }
 
@@ -58,14 +74,26 @@ impl TensorImpl {
             shape: shape.to_vec(),
             stride: TensorImpl::contiguous_stride(shape),
             offset: 0,
-            grad: Some(vec![0.0; n]),
+            requires_grad: true,
+            grad: None,
             prev: vec![],
             op: None,
         }
     }
 
     /// Creates a new instance of the TensorImpl produced by any `Op`.
+    ///
+    /// The result requires a gradient if any input does. Only then does it
+    /// record `prev` and `op`: with no input to send gradients to, there is
+    /// no graph to keep.
     pub fn from_op(data: Vec<f64>, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
+        let requires_grad = prev.iter().any(|t| t.inner.borrow().requires_grad);
+        if !requires_grad {
+            return Self {
+                requires_grad: false,
+                ..Self::from_vec(data, shape)
+            };
+        }
         Self {
             prev,
             op: Some(op),
@@ -77,7 +105,7 @@ impl TensorImpl {
     /// with its own `shape`, `stride` and `offset`. `op` tells backward how to
     /// map this view's gradient back to `src`.
     ///
-    /// The view has a gradient only if `src` has one.
+    /// The view requires a gradient only if `src` does.
     pub fn view_of(
         src: &Tensor,
         shape: Vec<usize>,
@@ -86,10 +114,10 @@ impl TensorImpl {
         op: Op,
     ) -> Self {
         let s = src.inner.borrow();
-        let n = shape.iter().product();
         Self {
             storage: s.storage.clone(),
-            grad: s.grad.as_ref().map(|_| vec![0.0; n]),
+            requires_grad: s.requires_grad,
+            grad: None,
             shape,
             stride,
             offset,
@@ -168,11 +196,25 @@ impl TensorImpl {
         out
     }
 
-    pub fn add_to_grad(&mut self, g: &[f64]) {
-        let grad = self.grad.as_mut().expect("add_to_grad: tensor has no grad");
-        assert_eq!(grad.len(), g.len(), "add_to_grad: gradient length mismatch");
-        for (pg, ng) in grad.iter_mut().zip(g) {
-            *pg += ng;
+    /// Adds `g` (in logical order) to the gradient.
+    ///
+    /// The first contribution becomes the gradient; later ones are summed
+    /// into a new tensor, so a gradient tensor is never modified in place
+    /// (another node may hold the same one). Does nothing if the tensor
+    /// does not require a gradient.
+    pub fn add_to_grad(&mut self, g: Vec<f64>) {
+        if !self.requires_grad {
+            return;
         }
+        assert_eq!(
+            self.numel(),
+            g.len(),
+            "add_to_grad: gradient length mismatch"
+        );
+        let sum = match self.grad.take() {
+            None => g,
+            Some(acc) => acc.to_vec().iter().zip(&g).map(|(a, b)| a + b).collect(),
+        };
+        self.grad = Some(Self::grad_tensor(sum, &self.shape));
     }
 }

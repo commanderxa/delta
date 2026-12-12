@@ -23,8 +23,9 @@ def test_sgd_zero_grad():
     opt = optim.SGD(layer.parameters(), lr=0.1)
     layer(delta.tensor([[1.0, 1.0]])).sum().backward()
     opt.zero_grad()
-    assert layer.weight.grad == [0.0, 0.0]
-    assert layer.bias.grad == [0.0]
+    # dropped, like PyTorch's default `set_to_none=True`
+    assert layer.weight.grad is None
+    assert layer.bias.grad is None
 
 
 def test_sgd_maximize_flag():

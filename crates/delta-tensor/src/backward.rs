@@ -17,7 +17,7 @@ impl Backward for Op {
             // d(a ± b)/da = 1, d(a ± b)/db = ±1, each reduced to that input's shape
             Op::Add | Op::Sub => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let (a, b) = (&t.prev[0], &t.prev[1]);
                 let sign = if matches!(self, Op::Sub) { -1.0 } else { 1.0 };
                 let gb = grad.iter().map(|g| sign * g).collect();
@@ -28,7 +28,7 @@ impl Backward for Op {
             // d(a * b)/da = b, d(a * b)/db = a, each taken at the output shape, then reduced
             Op::Mul => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let (a, b) = (&t.prev[0], &t.prev[1]);
                 let a_vals = a.expand(&shape).to_vec();
                 let b_vals = b.expand(&shape).to_vec();
@@ -41,7 +41,7 @@ impl Backward for Op {
             // d(a / b)/da = 1 / b, d(a / b)/db = -a/b^2, each taken at the output shape, then reduced
             Op::Div => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let (a, b) = (&t.prev[0], &t.prev[1]);
                 let a_vals = a.expand(&shape).to_vec();
                 let b_vals = b.expand(&shape).to_vec();
@@ -62,7 +62,7 @@ impl Backward for Op {
 
             Op::Sum { dim, keepdim } => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let prev = &t.prev[0];
                 let prev_shape = prev.shape();
 
@@ -93,7 +93,7 @@ impl Backward for Op {
                 count,
             } => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let prev = &t.prev[0];
                 let prev_shape = prev.shape();
 
@@ -129,7 +129,7 @@ impl Backward for Op {
                 let t = tensor.inner.borrow();
                 let n = *n;
                 let data = t.prev[0].to_vec();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 t.prev[0].add_to_grad(
                     data.iter()
                         .zip(grad)
@@ -142,7 +142,7 @@ impl Backward for Op {
             // d(e^x)/dx = e^x
             Op::Exp(_t) => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 t.prev[0].add_to_grad(
                     _t.exp()
                         .to_vec()
@@ -158,7 +158,7 @@ impl Backward for Op {
             // db = a.T @ dc
             Op::MatMul => {
                 let t = tensor.inner.borrow();
-                let d_c = Tensor::new(TensorImpl::from_vec(t.grad.clone().unwrap(), &t.shape))
+                let d_c = Tensor::new(TensorImpl::from_vec(grad_values(&t), &t.shape))
                     .requires_grad(false);
                 let a = t.prev[0].t();
                 let b = t.prev[1].t();
@@ -170,14 +170,14 @@ impl Backward for Op {
             // through unchanged, only its shape is reinterpreted.
             Op::View => {
                 let t = tensor.inner.borrow();
-                t.prev[0].add_to_grad(t.grad.clone().unwrap());
+                t.prev[0].add_to_grad(grad_values(&t));
             }
 
             // out[.., i, .., j, ..] = in[.., j, .., i, ..]
             // so in_grad at an input index = grad at that index with dims swapped
             Op::Transpose { dim0, dim1 } => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.as_ref().unwrap();
+                let grad = grad_values(&t);
                 let in_shape = t.prev[0].shape();
                 let out_stride = TensorImpl::contiguous_stride(&shape);
                 let mut in_grad = vec![0.0; grad.len()];
@@ -203,7 +203,7 @@ impl Backward for Op {
             Op::Expand => {
                 let t = tensor.inner.borrow();
                 let in_shape = t.prev[0].shape();
-                t.prev[0].add_to_grad(sum_to_shape(t.grad.clone().unwrap(), &shape, &in_shape));
+                t.prev[0].add_to_grad(sum_to_shape(grad_values(&t), &shape, &in_shape));
             }
 
             // Cross Section Multiplication backward
@@ -216,12 +216,12 @@ impl Backward for Op {
             Op::ReLU => {
                 let t = tensor.inner.borrow();
                 let out = t.values();
-                let mut prev = t.prev[0].inner.borrow_mut();
-                let grad = prev.grad.as_mut().unwrap();
-                let outer_grad = t.grad.clone().unwrap();
-                for (i, (g, og)) in grad.iter_mut().zip(outer_grad).enumerate() {
-                    *g = if out[i] > 0.0 { 1.0 * og } else { 0.0 }
-                }
+                let dx = grad_values(&t)
+                    .iter()
+                    .zip(out)
+                    .map(|(g, o)| if o > 0.0 { *g } else { 0.0 })
+                    .collect();
+                t.prev[0].add_to_grad(dx);
             }
 
             // Sigmoid backward
@@ -230,7 +230,7 @@ impl Backward for Op {
             Op::Sigmoid => {
                 let t = tensor.inner.borrow();
                 let sigmoid: Vec<f64> = t.values();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
                 let dx = grad
                     .iter()
                     .zip(sigmoid)
@@ -258,7 +258,7 @@ impl Backward for Op {
             }
             Op::Cat { dim } => {
                 let t = tensor.inner.borrow();
-                let grad = t.grad.clone().unwrap();
+                let grad = grad_values(&t);
 
                 let outer = shape[..*dim].iter().product();
                 let inner: usize = shape[*dim + 1..].iter().product();
@@ -286,13 +286,23 @@ impl Backward for Op {
     }
 }
 
+/// The gradient of a node in logical order. Backward visits a node only
+/// after it got a gradient, so it is always there.
+fn grad_values(t: &TensorImpl) -> Vec<f64> {
+    t.grad
+        .as_ref()
+        .expect("backward: node has no gradient")
+        .to_vec()
+}
+
 /// Reduces a gradient of shape `from` (an op's output) to shape `to` (one of
 /// its inputs) by summing over the dimensions that broadcasting stretched.
 fn sum_to_shape(grad: Vec<f64>, from: &[usize], to: &[usize]) -> Vec<f64> {
     if from == to {
         return grad;
     }
-    let mut g = crate::tensor(&grad, from);
+    // a plain tensor that records no graph: only its values are needed
+    let mut g = crate::tensor(&grad, from).requires_grad(false);
     // 1. dimensions that broadcasting prepended: [3, 2] -> [2]
     for _ in 0..(from.len() - to.len()) {
         g = g.sum(Some(0), false);

@@ -40,6 +40,11 @@ impl Tensor {
         self.inner.borrow().shape.clone()
     }
 
+    /// A new leaf tensor that takes ownership of `data` (row-major).
+    pub fn from_vec(data: Vec<f64>, shape: &[usize]) -> Self {
+        Self::new(TensorImpl::from_vec(data, shape))
+    }
+
     /// Returns the total length of the vector. It obtains the length by taking
     /// the product of the shape of the tensor.
     ///
@@ -94,15 +99,22 @@ impl Tensor {
     /// Defines the `Tensor` behavior.
     ///
     /// The tensor property `requires_grad` is `true` by default, which means
-    /// that the `Tensor` has a gradient, but this gradient might be sent to
-    /// `None` if is not necessary.
+    /// that backward computes a gradient for the `Tensor`. Setting it to
+    /// `false` also drops any gradient it has.
     pub fn requires_grad(self, value: bool) -> Self {
-        if value {
-            self.inner.borrow_mut().grad = Some(vec![0.0; self.numel()]);
-        } else {
-            self.inner.borrow_mut().grad = None;
+        {
+            let mut t = self.inner.borrow_mut();
+            t.requires_grad = value;
+            if !value {
+                t.grad = None;
+            }
         }
         self
+    }
+
+    /// Whether backward computes a gradient for this tensor.
+    pub fn is_requires_grad(&self) -> bool {
+        self.inner.borrow().requires_grad
     }
 
     pub fn sum(&self, dim: Option<usize>, keepdim: bool) -> Tensor {
@@ -430,19 +442,17 @@ impl Tensor {
 
     /// Add a `Vec<f64>` value to the gradient inside the `TensorImpl`.
     pub(crate) fn add_to_grad(&self, data: Vec<f64>) {
-        self.inner.borrow_mut().add_to_grad(&data);
+        self.inner.borrow_mut().add_to_grad(data);
     }
 
-    /// Sets the gradient to zeros (keeps `None` if the tensor has no grad).
-    pub fn zero_grad(&self) {
-        let mut t = self.inner.borrow_mut();
-        if t.grad.is_some() {
-            t.zero_grad();
-        }
+    /// Resets the gradient: `set_to_none = true` drops it (PyTorch's
+    /// default), `false` fills an existing gradient with zeros.
+    pub fn zero_grad(&self, set_to_none: bool) {
+        self.inner.borrow_mut().zero_grad(set_to_none);
     }
 
-    /// Returns the gradient vector.
-    pub fn grad(&self) -> Option<Vec<f64>> {
+    /// The gradient: `None` until backward has written to it.
+    pub fn grad(&self) -> Option<Tensor> {
         self.inner.borrow().grad.clone()
     }
 
@@ -476,6 +486,10 @@ impl Tensor {
             self.numel() == 1,
             "grad can be implicitly created only for scalar outputs"
         );
+        assert!(
+            self.is_requires_grad(),
+            "backward: the tensor does not require grad and has no graph"
+        );
 
         let mut visited = HashSet::new();
         let mut order = Vec::new();
@@ -483,7 +497,11 @@ impl Tensor {
 
         self.add_to_grad(vec![1.0]);
         for node in order.iter().rev() {
-            let op = node.inner.borrow().op.clone();
+            // a node passes its gradient on only if it has an op and got one
+            let op = {
+                let t = node.inner.borrow();
+                t.grad.as_ref().and(t.op.clone())
+            };
             if let Some(op) = op {
                 op.backward(node);
             }

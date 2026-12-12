@@ -45,7 +45,11 @@ fn gradcheck(f: impl Fn(&[Tensor]) -> Tensor, inputs: &[(Vec<f64>, Vec<usize>)])
     let analytic: Vec<Vec<f64>> = xs
         .iter()
         .enumerate()
-        .map(|(i, x)| x.grad().unwrap_or_else(|| panic!("input {i} has no grad")))
+        .map(|(i, x)| {
+            x.grad()
+                .unwrap_or_else(|| panic!("input {i} has no grad"))
+                .to_vec()
+        })
         .collect();
 
     // numeric

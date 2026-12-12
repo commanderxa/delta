@@ -55,9 +55,12 @@ impl Optim for SGD {
     fn step(&self) {
         let d = self.direction();
         for i in 0..self.parameters.len() {
-            let data: Vec<f64> = self.parameters[i]
-                .grad()
-                .unwrap()
+            // no gradient (unused or frozen parameter): leave it unchanged
+            let Some(grad) = self.parameters[i].grad() else {
+                continue;
+            };
+            let data: Vec<f64> = grad
+                .to_vec()
                 .iter()
                 .zip(self.parameters[i].to_vec())
                 .map(|(a, b)| {
@@ -73,7 +76,8 @@ impl Optim for SGD {
 
     fn zero_grad(&self) {
         for i in 0..self.parameters.len() {
-            self.parameters[i].zero_grad();
+            // drop the gradients, like PyTorch's default `set_to_none=True`
+            self.parameters[i].zero_grad(true);
         }
     }
 

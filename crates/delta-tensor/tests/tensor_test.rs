@@ -321,15 +321,15 @@ mod tests {
         let z: delta_tensor::Tensor = y * 2.0_f64;
         z.sum(None, false).backward();
         // s is broadcast to both elements: its gradient is summed back
-        assert_eq!(s.grad(), Some(vec![4.]));
-        assert_eq!(v.grad(), Some(vec![2., 2.]));
+        assert_eq!(s.grad().map(|g| g.to_vec()), Some(vec![4.]));
+        assert_eq!(v.grad().map(|g| g.to_vec()), Some(vec![2., 2.]));
     }
 
     #[test]
     fn scalar_backward() {
         let w = delta_tensor::tensor(&[5.], &[]);
         (w.clone() * w.clone()).backward();
-        assert_eq!(w.grad(), Some(vec![10.]));
+        assert_eq!(w.grad().map(|g| g.to_vec()), Some(vec![10.]));
     }
 
     #[test]
@@ -344,5 +344,106 @@ mod tests {
     #[should_panic(expected = "cannot be converted to a scalar")]
     fn item_needs_one_element() {
         delta_tensor::tensor(&[1., 2.], &[2]).item();
+    }
+
+    // ── gradients as tensors ─────────────────────────────────────────────
+
+    /// The gradient as a `Vec`, or `None` if there is none.
+    fn grad_of(t: &delta_tensor::Tensor) -> Option<Vec<f64>> {
+        t.grad().map(|g| g.to_vec())
+    }
+
+    #[test]
+    fn grad_accumulates_over_backward_calls() {
+        let x = delta_tensor::tensor(&[1., 2.], &[2]);
+        (x.clone() * x.clone()).sum(None, false).backward();
+        assert_eq!(grad_of(&x), Some(vec![2., 4.]));
+        // no zero_grad in between: the second backward adds to the first
+        (x.clone() * x.clone()).sum(None, false).backward();
+        assert_eq!(grad_of(&x), Some(vec![4., 8.]));
+    }
+
+    #[test]
+    fn stored_grad_is_never_modified_in_place() {
+        // `a + a` sends the same gradient to both sides of Add
+        let a = delta_tensor::tensor(&[1., 2.], &[2]);
+        (a.clone() + a.clone()).sum(None, false).backward();
+        let first = a.grad().unwrap();
+        assert_eq!(first.to_vec(), vec![2., 2.]);
+        // a later backward replaces the gradient, the old tensor keeps its values
+        (a.clone() + a.clone()).sum(None, false).backward();
+        assert_eq!(grad_of(&a), Some(vec![4., 4.]));
+        assert_eq!(first.to_vec(), vec![2., 2.]);
+    }
+
+    #[test]
+    fn input_without_requires_grad_gets_no_grad() {
+        let w = delta_tensor::tensor(&[1., 2.], &[2]);
+        let x = delta_tensor::tensor(&[3., 4.], &[2]).requires_grad(false);
+        // used to panic: backward tried to add to `x`'s missing gradient
+        (w.clone() * x.clone()).sum(None, false).backward();
+        assert_eq!(grad_of(&w), Some(vec![3., 4.]));
+        assert!(x.grad().is_none());
+    }
+
+    #[test]
+    fn op_without_grad_inputs_records_no_graph() {
+        let a = delta_tensor::tensor(&[1., 2.], &[2]).requires_grad(false);
+        let b = delta_tensor::tensor(&[3., 4.], &[2]).requires_grad(false);
+        let c = a * b;
+        assert!(!c.is_requires_grad());
+        assert_eq!(c.to_vec(), vec![3., 8.]);
+    }
+
+    #[test]
+    #[should_panic(expected = "does not require grad")]
+    fn backward_needs_requires_grad() {
+        let a = delta_tensor::tensor(&[1., 2.], &[2]).requires_grad(false);
+        a.sum(None, false).backward();
+    }
+
+    #[test]
+    fn requires_grad_false_drops_the_grad() {
+        let x = delta_tensor::tensor(&[1., 2.], &[2]);
+        x.sum(None, false).backward();
+        assert!(x.grad().is_some());
+        let x = x.requires_grad(false);
+        assert!(!x.is_requires_grad());
+        assert!(x.grad().is_none());
+    }
+
+    #[test]
+    fn views_copy_requires_grad() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4.], &[2, 2]);
+        assert!(x.t().is_requires_grad());
+        assert!(x.reshape(&[4]).is_requires_grad());
+        let y = delta_tensor::tensor(&[1., 2., 3., 4.], &[2, 2]).requires_grad(false);
+        assert!(!y.t().is_requires_grad());
+        assert!(!y.unsqueeze(0).is_requires_grad());
+    }
+
+    #[test]
+    fn zero_grad_set_to_none_or_zeros() {
+        let x = delta_tensor::tensor(&[1., 2.], &[2]);
+        // no gradient yet: zeroing keeps `None`, it creates nothing
+        x.zero_grad(false);
+        assert!(x.grad().is_none());
+
+        x.sum(None, false).backward();
+        x.zero_grad(false);
+        assert_eq!(grad_of(&x), Some(vec![0., 0.]));
+
+        x.zero_grad(true);
+        assert!(x.grad().is_none());
+    }
+
+    #[test]
+    fn grad_is_a_plain_leaf() {
+        let x = delta_tensor::tensor(&[1., 2.], &[2]);
+        (x.clone() * x.clone()).sum(None, false).backward();
+        let g = x.grad().unwrap();
+        assert_eq!(g.shape(), vec![2]);
+        assert!(!g.is_requires_grad());
+        assert!(g.grad().is_none());
     }
 }
