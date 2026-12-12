@@ -44,10 +44,16 @@ impl SGD {
     pub fn minimize(&mut self) {
         self.maximize = false;
     }
+
+    /// `+1` to climb the gradient (maximize), `-1` to descend it (minimize).
+    fn direction(&self) -> f64 {
+        if self.maximize { 1.0 } else { -1.0 }
+    }
 }
 
 impl Optim for SGD {
     fn step(&self) {
+        let d = self.direction();
         for i in 0..self.parameters.len() {
             let data: Vec<f64> = self.parameters[i]
                 .grad()
@@ -55,10 +61,10 @@ impl Optim for SGD {
                 .iter()
                 .zip(self.parameters[i].to_vec())
                 .map(|(a, b)| {
-                    // w_i = w_(i-1) - lr * grad
+                    // w_i = w_(i-1) ± lr * grad   (- to minimize, + to maximize)
                     // b = w(i-1)
                     // a = grad
-                    b - self.lr * a
+                    b + d * self.lr * a
                 })
                 .collect();
             self.parameters[i].set_data(data);

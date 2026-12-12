@@ -22,6 +22,28 @@ mod tests {
     }
 
     #[test]
+    fn sgd_minimize_and_maximize() {
+        // L = sum(w * x) with x = [1, -2]: dL/dw = [1, -2]
+        let step = |maximize: bool| {
+            let w = nn::Parameter(delta_tensor::tensor(&[0.5, 0.5], &[2]));
+            let mut optim = SGD::new(vec![w.clone()], 0.1);
+            if maximize {
+                optim.maximize();
+            }
+            let x = delta_tensor::tensor(&[1., -2.], &[2]);
+            (w.0.clone() * x).sum(None, false).backward();
+            optim.step();
+            w.to_vec()
+        };
+        // descend: w - lr * grad
+        let down = step(false);
+        assert!((down[0] - 0.4).abs() < 1e-12 && (down[1] - 0.7).abs() < 1e-12);
+        // ascend: w + lr * grad
+        let up = step(true);
+        assert!((up[0] - 0.6).abs() < 1e-12 && (up[1] - 0.3).abs() < 1e-12);
+    }
+
+    #[test]
     fn optim_step() {
         let mlp = MLP::new([4, 1]);
         let optim = SGD::new(mlp.parameters(), 1e-1);

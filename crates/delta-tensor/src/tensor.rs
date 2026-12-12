@@ -77,11 +77,18 @@ impl Tensor {
         self.inner.borrow().values()
     }
 
+    /// The value of a one-element tensor, as in PyTorch.
+    ///
+    /// Panics unless the tensor has exactly one element.
     pub fn item(&self) -> f64 {
-        if self.numel() > 1 {
-            panic!("Tensor must contain a single value to call `item`!")
-        }
-        self.inner.borrow().values()[0]
+        let t = self.inner.borrow();
+        let n = t.numel();
+        assert_eq!(
+            n, 1,
+            "item: a Tensor with {n} elements cannot be converted to a scalar"
+        );
+        // with one element every index is 0, so it sits at `offset`
+        t.storage.get(t.offset)
     }
 
     /// Defines the `Tensor` behavior.
@@ -141,10 +148,8 @@ impl Tensor {
                 if keepdim {
                     out_shape[dim] = 1;
                 } else {
+                    // reducing the only dim of a 1-D tensor gives a 0-D one
                     out_shape.remove(dim);
-                    if out_shape.is_empty() {
-                        out_shape.push(1);
-                    }
                 }
 
                 let inner_data = TensorImpl::from_op(
@@ -210,10 +215,8 @@ impl Tensor {
                 if keepdim {
                     out_shape[dim] = 1;
                 } else {
+                    // reducing the only dim of a 1-D tensor gives a 0-D one
                     out_shape.remove(dim);
-                    if out_shape.is_empty() {
-                        out_shape.push(1);
-                    }
                 }
 
                 let inner_data = TensorImpl::from_op(
@@ -454,7 +457,11 @@ impl Tensor {
     ///
     /// For backpropagation it stores the `n` inside the `Op::Pow(n)`.
     pub fn pow(self, n: i32) -> Tensor {
-        let data = self.to_vec().iter().map(|a| a.powi(n)).collect::<Vec<f64>>();
+        let data = self
+            .to_vec()
+            .iter()
+            .map(|a| a.powi(n))
+            .collect::<Vec<f64>>();
         let shape = self.shape();
         let inner = TensorImpl::from_op(data, &shape, vec![self], Op::Pow(n));
         Self::new(inner)
@@ -790,11 +797,14 @@ impl_scalar_op!(Div, div, DivAssign, div_assign, /, i32, i64, f32, f64, usize);
 
 impl Display for Tensor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let data = String::new();
         let shape = self.shape();
-        let data = self.tensor_to_str(data, 0, 0..shape.iter().product());
-        let res = format!("Tensor({data})");
-        write!(f, "{res}")
+        // a 0-D tensor has no dimension to walk: print its single value,
+        // with the same 4 decimals as the elements of other tensors
+        if shape.is_empty() {
+            return write!(f, "Tensor({:.4})", self.item());
+        }
+        let data = self.tensor_to_str(String::new(), 0, 0..shape.iter().product());
+        write!(f, "Tensor({data})")
     }
 }
 

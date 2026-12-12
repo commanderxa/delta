@@ -174,9 +174,24 @@ def test_broadcasting_incompatible():
         delta.tensor([1.0, 2.0]) + delta.tensor([1.0, 2.0, 3.0])
 
 
-def test_unsupported_operand():
+@pytest.mark.parametrize("op", ["+", "-", "/"])
+def test_unsupported_operand(op):
+    # Python's own message, as for `1 + "x"`, with the right operator
+    t = delta.tensor([1.0])
+    expected = f"unsupported operand type(s) for {op}: 'delta.Tensor' and 'str'"
+    with pytest.raises(TypeError) as err:
+        eval(f"t {op} 'x'")
+    assert str(err.value) == expected
     with pytest.raises(TypeError):
-        delta.tensor([1.0]) + "x"
+        eval(f"'x' {op} t")
+
+
+def test_unsupported_operand_mul():
+    # `str` handles `*` itself (repetition), so Python reports str's error
+    with pytest.raises(TypeError):
+        delta.tensor([1.0]) * "x"
+    with pytest.raises(TypeError):
+        delta.tensor([1.0]) * [1.0]
 
 
 def test_matmul():
@@ -190,3 +205,23 @@ def test_matmul():
 
 def test_repr():
     assert "Tensor" in repr(delta.tensor(M23))
+
+
+# ---- 0-D tensors ----------------------------------------------------------------
+
+
+def test_scalar_tensor():
+    t = delta.tensor(3.0)
+    assert t.shape == []
+    assert t.ndim == 0
+    assert t.numel == 1
+    assert values(t) == [3.0]
+    assert repr(t) == "Tensor(3.0000)"
+
+
+def test_scalar_broadcast_backward():
+    s = delta.tensor(3.0)
+    v = delta.tensor([1.0, 2.0])
+    ((s + v) * 2.0).sum().backward()
+    assert s.grad == [4.0]
+    assert v.grad == [2.0, 2.0]

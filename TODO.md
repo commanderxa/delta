@@ -20,7 +20,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       original.
 - [ ] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
       adding, so a ReLU input used elsewhere too loses that gradient.
-- [ ] `SGD::step` ignores `maximize()` and always descends.
+- [x] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
 - [ ] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
@@ -48,12 +48,12 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 
 ## Python bindings
 
-- [ ] `from delta import nn` returns the native `_delta.nn` (no `Linear`):
+- [x] `from delta import nn` returns the native `_delta.nn` (no `Linear`):
       `from ._delta import *` in `__init__.py` shadows the Python subpackages.
       `import delta.nn as nn` works. Import the subpackages explicitly in
       `delta/__init__.py` after the star import.
-- [ ] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
-- [ ] Operator error messages all say `for +`.
+- [x] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
+- [x] Operator error messages all say `for +`.
 - [ ] `delta.optim` leaks `name` into its namespace.
 - [x] Add `.venv` to `crates/delta-py/.gitignore`.
 - [x] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`

@@ -299,4 +299,50 @@ mod tests {
         let a2_e = vec![1., 4., 7.];
         assert_eq!(a2.to_vec(), a2_e);
     }
+
+    // ---- 0-D (scalar) tensors ----
+
+    #[test]
+    fn scalar_tensor() {
+        let s = delta_tensor::tensor(&[3.], &[]);
+        assert_eq!(s.shape(), Vec::<usize>::new());
+        assert_eq!(s.numel(), 1);
+        assert_eq!(s.item(), 3.);
+        assert_eq!(format!("{s}"), "Tensor(3.0000)");
+    }
+
+    #[test]
+    fn scalar_broadcast_backward() {
+        let s = delta_tensor::tensor(&[3.], &[]);
+        let v = delta_tensor::tensor(&[1., 2.], &[2]);
+        let y = s.clone() + v.clone();
+        assert_eq!(y.shape(), vec![2]);
+        assert_eq!(y.to_vec(), vec![4., 5.]);
+        let z: delta_tensor::Tensor = y * 2.0_f64;
+        z.sum(None, false).backward();
+        // s is broadcast to both elements: its gradient is summed back
+        assert_eq!(s.grad(), Some(vec![4.]));
+        assert_eq!(v.grad(), Some(vec![2., 2.]));
+    }
+
+    #[test]
+    fn scalar_backward() {
+        let w = delta_tensor::tensor(&[5.], &[]);
+        (w.clone() * w.clone()).backward();
+        assert_eq!(w.grad(), Some(vec![10.]));
+    }
+
+    #[test]
+    fn reduce_1d_to_scalar() {
+        let a = delta_tensor::tensor(&[1., 2., 3.], &[3]);
+        assert_eq!(a.sum(Some(0), false).shape(), Vec::<usize>::new());
+        assert_eq!(a.mean(Some(0), false).item(), 2.);
+        assert_eq!(a.sum(Some(0), true).shape(), vec![1]);
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot be converted to a scalar")]
+    fn item_needs_one_element() {
+        delta_tensor::tensor(&[1., 2.], &[2]).item();
+    }
 }

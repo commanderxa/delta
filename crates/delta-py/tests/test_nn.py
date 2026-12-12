@@ -1,6 +1,8 @@
 """Layers, activations, losses and the Python Module base class."""
 
 import math
+import subprocess
+import sys
 
 import pytest
 
@@ -41,8 +43,8 @@ def test_linear_computes_x_w_plus_b():
 def test_linear_parameters_get_gradients():
     layer = nn.Linear(3, 2)
     layer(delta.tensor([[1.0, 2.0, 3.0]])).sum().backward()
-    assert any(g != 0.0 for g in layer.weight.grad())
-    assert layer.bias.grad() == [1.0, 1.0]
+    assert any(g != 0.0 for g in layer.weight.grad)
+    assert layer.bias.grad == [1.0, 1.0]
 
 
 def test_module_collects_nested_parameters():
@@ -96,8 +98,19 @@ def test_mse_loss_gradient():
     assert a.grad == pytest.approx([0.0, 4 / 3, 2.0])
 
 
+def test_parameter_grad_is_property():
+    grad = nn.Linear(2, 1).weight.grad
+    assert grad == [0.0, 0.0]  # a list, like Tensor.grad, not a method
+
+
 def test_parameter_wraps_tensor():
     p = nn.Parameter(delta.tensor([[1.0, 2.0]]))
     assert p.shape == [1, 2]
     assert values(p) == [1.0, 2.0]
     assert values(p.data) == [1.0, 2.0]
+
+
+def test_from_delta_import_nn():
+    # in a fresh interpreter: here `delta.nn` is already imported correctly
+    code = "from delta import nn, optim; assert nn.Linear and nn.Module and optim.SGD"
+    subprocess.run([sys.executable, "-c", code], check=True)

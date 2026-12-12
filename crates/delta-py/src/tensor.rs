@@ -108,99 +108,76 @@ impl PyTensor {
         }
     }
 
-    fn __add__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        if let Ok(value) = other.extract::<f64>() {
-            Ok(Self {
-                inner: self.inner.clone() + value,
-            })
-        } else if let Ok(other_tensor) = other.extract::<PyRef<'_, PyTensor>>() {
-            Ok(Self {
-                inner: self.inner.clone() + other_tensor.inner.clone(),
-            })
-        } else {
-            Err(PyTypeError::new_err(
-                "unsupported operand type(s) for +: 'delta.Tensor' and given type",
-            ))
+    // Binary operators take an `Operand`. If `other` is neither a number nor a
+    // Tensor, extraction fails and PyO3 returns `NotImplemented`. Python then
+    // tries the other operand's reflected method, and raises the usual
+    // `TypeError: unsupported operand type(s) for -: 'Tensor' and 'str'`,
+    // with the right operator and both type names.
+
+    fn __add__(&self, other: Operand<'_>) -> Self {
+        let inner = self.inner.clone();
+        Self {
+            inner: match other {
+                Operand::Scalar(v) => inner + v,
+                Operand::Tensor(t) => inner + t.inner.clone(),
+            },
         }
     }
 
-    fn __radd__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        self.__add__(other)
-    }
-
-    fn __sub__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        if let Ok(value) = other.extract::<f64>() {
-            Ok(Self {
-                inner: self.inner.clone() - value,
-            })
-        } else if let Ok(other_tensor) = other.extract::<PyRef<'_, PyTensor>>() {
-            Ok(Self {
-                inner: self.inner.clone() - other_tensor.inner.clone(),
-            })
-        } else {
-            Err(PyTypeError::new_err(
-                "unsupported operand type(s) for +: 'delta.Tensor' and given type",
-            ))
+    fn __radd__(&self, other: f64) -> Self {
+        Self {
+            inner: self.inner.clone() + other,
         }
     }
 
-    fn __rsub__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let value: f64 = other.extract()?; // a failed extract becomes a TypeError
-        Ok(Self {
-            inner: -self.inner.clone() + value,
-        }) // value - self
-    }
-
-    fn __mul__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        if let Ok(value) = other.extract::<f64>() {
-            Ok(Self {
-                inner: self.inner.clone() * value,
-            })
-        } else if let Ok(other_tensor) = other.extract::<PyRef<'_, PyTensor>>() {
-            Ok(Self {
-                inner: self.inner.clone() * other_tensor.inner.clone(),
-            })
-        } else {
-            Err(PyTypeError::new_err(
-                "unsupported operand type(s) for +: 'delta.Tensor' and given type",
-            ))
+    fn __sub__(&self, other: Operand<'_>) -> Self {
+        let inner = self.inner.clone();
+        Self {
+            inner: match other {
+                Operand::Scalar(v) => inner - v,
+                Operand::Tensor(t) => inner - t.inner.clone(),
+            },
         }
     }
 
-    fn __rmul__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        self.__mul__(other)
-    }
-
-    fn __truediv__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        if let Ok(value) = other.extract::<f64>() {
-            Ok(Self {
-                inner: self.inner.clone() / value,
-            })
-        } else if let Ok(other_tensor) = other.extract::<PyRef<'_, PyTensor>>() {
-            Ok(Self {
-                inner: self.inner.clone() / other_tensor.inner.clone(),
-            })
-        } else {
-            Err(PyTypeError::new_err(
-                "unsupported operand type(s) for +: 'delta.Tensor' and given type",
-            ))
+    /// `other - self`. Only called when `other` is not a Tensor, because
+    /// for two tensors Python uses the left one's `__sub__`.
+    fn __rsub__(&self, other: f64) -> Self {
+        Self {
+            inner: -self.inner.clone() + other,
         }
     }
 
-    fn __rtruediv__(&self, other: &Bound<'_, PyAny>) -> PyResult<Self> {
-        
-        if let Ok(value) = other.extract::<f64>() {
-            Ok(Self {
-                inner: self.inner.clone().pow(-1) * value,
-            })
-        } else if let Ok(other_tensor) = other.extract::<PyRef<'_, PyTensor>>() {
-            Ok(Self {
-                inner: self.inner.clone() * other_tensor.inner.clone(),
-            })
-        } else {
-            Err(PyTypeError::new_err(
-                "unsupported operand type(s) for +: 'delta.Tensor' and given type",
-            ))
+    fn __mul__(&self, other: Operand<'_>) -> Self {
+        let inner = self.inner.clone();
+        Self {
+            inner: match other {
+                Operand::Scalar(v) => inner * v,
+                Operand::Tensor(t) => inner * t.inner.clone(),
+            },
+        }
+    }
+
+    fn __rmul__(&self, other: f64) -> Self {
+        Self {
+            inner: self.inner.clone() * other,
+        }
+    }
+
+    fn __truediv__(&self, other: Operand<'_>) -> Self {
+        let inner = self.inner.clone();
+        Self {
+            inner: match other {
+                Operand::Scalar(v) => inner / v,
+                Operand::Tensor(t) => inner / t.inner.clone(),
+            },
+        }
+    }
+
+    /// `other / self`, for a number `other` (see `__rsub__`).
+    fn __rtruediv__(&self, other: f64) -> Self {
+        Self {
+            inner: self.inner.clone().pow(-1) * other,
         }
     }
 
@@ -215,6 +192,13 @@ impl PyTensor {
             inner: delta::linalg::matmul(self.inner.clone(), other.inner.clone()),
         }
     }
+}
+
+/// The right-hand side of a binary operator: a number or a Tensor.
+#[derive(FromPyObject)]
+enum Operand<'py> {
+    Scalar(f64),
+    Tensor(PyRef<'py, PyTensor>),
 }
 
 pub(crate) fn extract_nested(obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f64>, Vec<usize>)> {
