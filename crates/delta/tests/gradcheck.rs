@@ -5,8 +5,8 @@
 //! element. The fixed weights `w` make the upstream gradient non-uniform, so a
 //! backward rule that ignores its incoming gradient cannot pass by accident.
 
-use delta_tensor::{Tensor, linalg, tensor};
 use delta_nn::{MSELoss, functional as F};
+use delta_tensor::{Tensor, linalg, tensor};
 
 const EPS: f64 = 1e-6;
 const TOL: f64 = 1e-5;
@@ -26,7 +26,7 @@ fn leaves(inputs: &[(Vec<f64>, Vec<usize>)]) -> Vec<Tensor> {
 /// Runs `f` and reduces its output to a scalar with the fixed weights.
 fn eval(f: &impl Fn(&[Tensor]) -> Tensor, xs: &[Tensor]) -> Tensor {
     let y = f(xs);
-    let w = tensor(&weights(y.length()), &y.shape);
+    let w = tensor(&weights(y.numel()), &y.shape());
     (y * w).sum(None, false)
 }
 
@@ -40,7 +40,7 @@ fn gradcheck(f: impl Fn(&[Tensor]) -> Tensor, inputs: &[(Vec<f64>, Vec<usize>)])
     eval(&f, &xs).backward();
     // ops must never modify their inputs (forward or backward)
     for (i, (x, (data, _))) in xs.iter().zip(inputs).enumerate() {
-        assert_eq!(&x.item(), data, "input {i} was modified by `f` or backward");
+        assert_eq!(&x.to_vec(), data, "input {i} was modified by `f` or backward");
     }
     let analytic: Vec<Vec<f64>> = xs
         .iter()
@@ -55,7 +55,7 @@ fn gradcheck(f: impl Fn(&[Tensor]) -> Tensor, inputs: &[(Vec<f64>, Vec<usize>)])
             let at = |delta: f64| {
                 let mut perturbed = inputs.to_vec();
                 perturbed[i].0[j] += delta;
-                eval(&f, &leaves(&perturbed)).item()[0]
+                eval(&f, &leaves(&perturbed)).to_vec()[0]
             };
             let numeric = (at(EPS) - at(-EPS)) / (2.0 * EPS);
             let a = analytic[i][j];
@@ -168,8 +168,8 @@ fn add_assign_rebinds() {
     let x = delta_tensor::tensor(&[1., 2.], &[2]);
     let mut y = x.clone();
     y += 1.0;
-    assert_eq!(x.item(), vec![1., 2.]); // the original is untouched
-    assert_eq!(y.item(), vec![2., 3.]);
+    assert_eq!(x.to_vec(), vec![1., 2.]); // the original is untouched
+    assert_eq!(y.to_vec(), vec![2., 3.]);
 }
 
 // --------------------------------------------------------------- broadcasting
@@ -344,5 +344,63 @@ fn two_layer_mlp() {
             input(&[0.4, -0.3, 0.8, 0.2, -0.6, 0.5], &[3, 2]),
             input(&[1.1, -0.7], &[2, 1]),
         ],
+    );
+}
+
+// ---- views: each view is its own graph node sharing the input's storage ----
+
+const M23: [f64; 6] = [1., -2., 0.5, 3., 1.5, -1.];
+
+#[test]
+fn transpose_view() {
+    // the transposed gradient has to land back in the input's own layout
+    gradcheck(|x| x[0].t(), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn transpose_3d() {
+    gradcheck(
+        |x| x[0].transpose(0, 2),
+        &[input(
+            &[1., -2., 0.5, 3., 1.5, -1., 0.2, 0.7, -0.4, 2., -1.2, 0.9],
+            &[2, 3, 2],
+        )],
+    );
+}
+
+#[test]
+fn view_and_original() {
+    // the input is used directly and through a view in one expression
+    gradcheck(
+        |x| x[0].t().t() * x[0].clone() + x[0].view(&[3, 2]).view(&[2, 3]),
+        &[input(&M23, &[2, 3])],
+    );
+}
+
+#[test]
+fn expand_view() {
+    gradcheck(|x| x[0].expand(&[4, 3]), &[input(&[1., -2., 0.5], &[1, 3])]);
+}
+
+#[test]
+fn reshape_of_transpose() {
+    // not contiguous: reshape copies, and the original must stay untouched
+    gradcheck(|x| x[0].t().reshape(&[6]), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn squeeze_unsqueeze() {
+    gradcheck(
+        |x| x[0].unsqueeze(0).squeeze(&[]) * x[0].clone(),
+        &[input(&M23, &[2, 3])],
+    );
+}
+
+#[test]
+fn transpose_matmul() {
+    // x^T @ x through a real non-contiguous operand
+    gradcheck(
+        |x| linalg::matmul(x[0].t(), x[0].clone()),
+        &[input(&M23, &[2, 3])],
     );
 }

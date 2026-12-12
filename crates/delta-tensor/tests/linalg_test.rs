@@ -9,8 +9,8 @@ mod tests {
         let b: Tensor = delta_tensor::tensor(&[6., 7., 8., 9., 10., 11.], &[3, 2]);
         let c = delta_tensor::tensor(&[28., 31., 100., 112.], &[2, 2]);
         let mm = linalg::matmul(a, b);
-        assert_eq!(mm.item(), c.item());
-        assert_eq!(mm.shape, c.shape);
+        assert_eq!(mm.to_vec(), c.to_vec());
+        assert_eq!(mm.shape(), c.shape());
     }
 
     #[test]
@@ -42,8 +42,8 @@ mod tests {
             &[2, 4, 2],
         );
         let c = linalg::matmul(a.clone(), b.clone());
-        assert_eq!(c.item(), right.item());
-        assert_eq!(c.shape, right.shape);
+        assert_eq!(c.to_vec(), right.to_vec());
+        assert_eq!(c.shape(), right.shape());
     }
 
     #[test]
@@ -51,7 +51,7 @@ mod tests {
         let a = delta_tensor::tensor(&[0.6, -20.5, 5.8], &[3]);
         let b = delta_tensor::tensor(&[10.2, -4.6, -34.], &[3]);
         let c = linalg::cross(a.clone(), b.clone());
-        assert_eq!(vec![723.6800, 79.5600, 206.3400], c.item());
+        assert_eq!(vec![723.6800, 79.5600, 206.3400], c.to_vec());
     }
 
     #[test]
@@ -93,10 +93,10 @@ mod tests {
             -1.6508, 2.5681, -1.2081, -1.3599, -1.7837, -0.1266, 1.9103, -0.6142, -0.0255, 0.6397,
             -1.7837, -0.1266, 1.9103, -0.6142, -0.0255, 0.6397,
         ];
-        assert_eq!(c.shape, a.shape);
-        assert_eq!(c.stride, a.stride);
-        let c_item = c.item();
-        for i in 0..c.length() {
+        assert_eq!(c.shape(), a.shape());
+        assert_eq!(c.stride(), a.stride());
+        let c_item = c.to_vec();
+        for i in 0..c.numel() {
             assert!((c_item[i] - correct[i]).abs() < 0.001);
         }
     }

@@ -1,14 +1,20 @@
-# DELTA Rust Macros
+# delta-macros
 
-Helper macros for the **[core library](../delta/)** in `rust`.
+Procedural macros for [DELTA](../../README.md).
 
+- `#[derive(Module)]` (**work in progress, not wired into `delta-nn` yet**):
+  implements `module_name()`, `parameters()` and `submodules()` for a struct.
+  Fields of type `Parameter` are found automatically; mark sub-layers with
+  `#[module]`. You still write `forward()` yourself.
 
-## Setup
-
-No setup is required.
-
+```rust
+#[derive(Module)]
+struct Mlp {
+    #[module] fc1: Linear,
+    #[module] fc2: Linear,
+}
+```
 
 ## License
 
-This project is licensed under the terms of Apache 2.0 license.
-See the [LICENSE](../LICENSE) file for details.
+Apache License 2.0. See [LICENSE](../../LICENSE).

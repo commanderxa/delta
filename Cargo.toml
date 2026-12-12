@@ -5,14 +5,12 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-name = "delta"
 # versions
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.0"
 # info
 authors = ["commanderxa"]
-readme = "README.md"
 repository = "https://github.com/CommanderXA/delta"
 license-file = "LICENSE"
 
@@ -31,8 +29,8 @@ delta-tensor    = { path = "./crates/delta-tensor", default-features = false }
 delta-nn        = { path = "./crates/delta-nn", default-features = false }
 delta-optim     = { path = "./crates/delta-optim", default-features = false }
 # delta-data      = { path = "./crates/delta-data", default-features = false }
-delta-py        = { path = "./crates/delta-py", default-features = false }
-delta-macros    = { path = "./crates/delta-macros", default-features = false }
+# delta-py        = { path = "./crates/delta-py", default-features = false }
+# delta-macros    = { path = "./crates/delta-macros", default-features = false }
 
 # ----------------------------
 # === external dependecies ===

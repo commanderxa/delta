@@ -1,4 +1,4 @@
-use crate::{Tensor, op::Op, tensor::tensor_data::TensorData};
+use crate::{Tensor, op::Op, tensor::impl_::TensorImpl};
 
 /// Matrix multiplication
 ///
@@ -38,8 +38,8 @@ pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
     // new tensor result
     let mut result = vec![0.0; batch_prod * a_shape[0] * (b_shape[b_shape.len() - 1])];
     // data of the tensors, the tensor b is transposed
-    let a_data = a.item();
-    let b_data = b.t().item();
+    let a_data = a.to_vec();
+    let b_data = b.t().to_vec();
     // literal notations for matrix dimensions for the conviniency and comprehension
     let m = a_shape[0];
     let n = a_shape[1];
@@ -67,8 +67,8 @@ pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
         .into_iter()
         .chain(vec![a_shape[0], b_shape[b_shape.len() - 1]])
         .collect();
-    let inner = TensorData::from_op(result, vec![a, b], Op::MatMul);
-    Tensor::new(inner, &new_shape)
+    let inner = TensorImpl::from_op(result, &new_shape, vec![a, b], Op::MatMul);
+    Tensor::new(inner)
 }
 
 /// Cross Product
@@ -98,24 +98,30 @@ pub fn cross(a: Tensor, b: Tensor) -> Tensor {
 
     let mut a = a;
     let mut b = b;
+
+    let a_shape = a.shape();
+    let b_shape = b.shape();
+
+    let a_len = a.numel();
+    let b_len = b.numel();
     // check whether to expand any of variables
-    if a.shape != b.shape {
+    if a_shape != b_shape {
         // if `a` tensor is bigger => expand `b`
         // else expand `a`
-        if a.length() > b.length() {
-            b = b.expand(&a.shape);
+        if a_len > b_len {
+            b = b.expand(&a_shape);
         } else {
-            a = a.expand(&b.shape);
+            a = a.expand(&b_shape);
         }
     }
 
     // get data of the Tensors
-    let _a = a.item();
-    let _b = b.item();
+    let _a = a.to_vec();
+    let _b = b.to_vec();
     // result init
-    let mut result = vec![0.0; a.length()];
+    let mut result = vec![0.0; a_len];
     let mut i: usize = 0;
-    while i < (a.length() - 2) {
+    while i < (a_len - 2) {
         result[i] = (_a[i + 1] * _b[i + 2]) - (_a[i + 2] * _b[i + 1]);
         result[i + 1] = (_a[i + 2] * _b[i]) - (_a[i] * _b[i + 2]);
         result[i + 2] = (_a[i] * _b[i + 1]) - (_a[i + 1] * _b[i]);
@@ -124,6 +130,6 @@ pub fn cross(a: Tensor, b: Tensor) -> Tensor {
     let shape = a.shape();
     // computation
     // construct a Tensor
-    let inner = TensorData::from_op(result, vec![a, b], Op::Cross);
-    Tensor::new(inner, &shape)
+    let inner = TensorImpl::from_op(result, &shape, vec![a, b], Op::Cross);
+    Tensor::new(inner)
 }

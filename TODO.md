@@ -14,10 +14,13 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [ ] `tests::neg` compares whole tensors with the derived `PartialEq`, which
       also compares the graph. Compare `.item()` instead; consider removing
       `PartialEq` from `Tensor`.
-- [ ] `add_to_grad` adds in storage order, `sum_to_shape` returns logical order:
+- [x] `add_to_grad` adds in storage order, `sum_to_shape` returns logical order:
       gradients of non-contiguous views (e.g. `x.t()` used directly) are wrong.
-- [ ] `reshape` of an expanded tensor overwrites the shared storage of the
+- [x] `reshape` of an expanded tensor overwrites the shared storage of the
       original.
+- [ ] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
+      adding, so a ReLU input used elsewhere too loses that gradient.
+- [x] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
 - [ ] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
@@ -27,7 +30,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 
 ## Crate structure / API
 
-- [ ] Make `Tensor::inner` private again: give `Tensor` public `zero_grad()`
+- [x] Make `Tensor::inner` private again: give `Tensor` public `zero_grad()`
       (used by `delta-optim`).
 - [ ] Move the forward code of `relu` / `sigmoid` / `softmax` into
       `delta-tensor` (`Tensor::relu`, ...); keep `nn::functional` as thin
@@ -45,11 +48,17 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 
 ## Python bindings
 
-- [ ] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
-- [ ] Operator error messages all say `for +`.
+- [x] `from delta import nn` returns the native `_delta.nn` (no `Linear`):
+      `from ._delta import *` in `__init__.py` shadows the Python subpackages.
+      `import delta.nn as nn` works. Import the subpackages explicitly in
+      `delta/__init__.py` after the star import.
+- [x] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
+- [x] Operator error messages all say `for +`.
 - [ ] `delta.optim` leaks `name` into its namespace.
-- [ ] Add `.venv` to `crates/delta-py/.gitignore`.
-- [ ] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`.
+- [x] Add `.venv` to `crates/delta-py/.gitignore`.
+- [x] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`
+      (`make py_test`). Known bugs live in `tests/test_known_issues.py` as
+      strict `xfail`s: remove the marker when a fix makes one pass.
 - [ ] Rust panics surface as `PanicException`; return `Result` for user errors
       (shape mismatch, ...) and map them to Python exceptions.
 - [ ] `CI.yml` lives in `crates/delta-py/.github/` (never runs); a root
@@ -71,3 +80,33 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
        behind the `cuda` feature, `.to(device)`; gradcheck CUDA against CPU.
 6. [ ] CUDA kernels: cuBLAS matmul (from `split` commit `625e4d1`), elementwise.
 7. [ ] f16 / bf16 / f8, then Python dtype/device bindings.
+
+## Serialization / interop
+
+- [ ] **safetensors**: save and load model weights with the
+      [`safetensors`](https://crates.io/crates/safetensors) crate, the format
+      Hugging Face uses.
+      - Needs `Module::state_dict()` / `load_state_dict()` with named
+        parameters (`"fc1.weight"`, `"fc1.bias"`), which `Module` lacks today.
+      - Until dtypes exist: write f64, and on load convert f32/f16/bf16 to f64.
+      - Expose it in Python as well (`delta.save` / `delta.load` or on `Module`).
+      - Test: a round-trip, plus loading a file written by PyTorch's
+        `safetensors.torch.save_file`.
+- [ ] **ONNX export**: walk the autograd graph of one forward pass and emit an
+      ONNX `ModelProto` (`MatMul`, `Add`, `Relu`, `Sigmoid`, `Softmax`, ...),
+      using `prost` with the official `onnx.proto`.
+      - Easiest after the op-struct refactor: each op struct maps itself to an
+        ONNX node.
+      - Test: run the exported model in `onnxruntime` from Python and compare
+        the outputs with delta's.
+- [ ] **ONNX import** (later, optional): build a delta model from an `.onnx`
+      file. This needs an interpreter for every supported op, so start with
+      export only.
+
+## Naming
+
+- [ ] `delta` is taken on crates.io and PyPI. Favourite replacement:
+      **`digamma`** (lost Greek letter Ϝ; also the derivative of log-gamma).
+      Free on both registries as of 2026-12-12. Recheck before publishing,
+      including the subcrate names (`digamma-tensor`, ...). The import name can
+      stay `delta` via `[lib] name = "delta"` if wanted.

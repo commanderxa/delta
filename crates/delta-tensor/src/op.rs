@@ -1,7 +1,7 @@
 use crate::Tensor;
 
 #[allow(clippy::upper_case_acronyms)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 /// Operations that are available to apply to `Value`.
 pub enum Op {
     Add,
@@ -27,6 +27,15 @@ pub enum Op {
     Cat {
         dim: usize,
     },
+    /// Same elements in the same logical order, new shape:
+    /// `view`, `reshape`, `squeeze`, `unsqueeze`.
+    View,
+    Transpose {
+        dim0: usize,
+        dim1: usize,
+    },
+    /// Size-1 dims stretched (stride 0) or new leading dims added.
+    Expand,
 }
 
 impl std::fmt::Display for Op {
@@ -50,6 +59,9 @@ impl std::fmt::Display for Op {
             Op::Sigmoid => write!(f, "Sigmoid"),
             Op::Softmax(n, dim) => write!(f, "Softmax({n},{dim})"),
             Op::Cat { dim } => write!(f, "Cat({dim})"),
+            Op::View => write!(f, "View"),
+            Op::Transpose { dim0, dim1 } => write!(f, "Transpose({dim0},{dim1})"),
+            Op::Expand => write!(f, "Expand"),
         }
     }
 }
