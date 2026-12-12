@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use delta_tensor::{ivalue::IValue, linalg};
+use delta_tensor::{Tensor, ivalue::IValue, linalg};
 
 use crate::{Module, Parameter};
 
@@ -36,6 +36,15 @@ impl Linear {
             bias: _bias,
         }
     }
+
+    /// Applies the layer to `x`: `x @ W`, plus `b` if the layer has a bias.
+    pub fn call(&self, x: Tensor) -> Tensor {
+        let y = linalg::matmul(x, self.weight.0.clone());
+        match &self.bias {
+            Some(bias) => y + bias.0.clone(),
+            None => y,
+        }
+    }
 }
 
 impl Module for Linear {
@@ -56,10 +65,6 @@ impl Module for Linear {
             IValue::Tensor(t) => t.clone(),
             _ => panic!("Linear expects a Tensor as first argument"),
         };
-        let mut y = linalg::matmul(x, self.weight.0.clone());
-        if let Some(bias) = &self.bias {
-            y = y + bias.0.clone();
-        }
-        IValue::Tensor(y)
+        IValue::Tensor(self.call(x))
     }
 }
