@@ -37,6 +37,24 @@ impl Backward for Op {
                 b.add_to_grad(sum_to_shape(gb, out, &b.shape));
             }
 
+            // d(a / b)/da = 1 / b, d(a / b)/db = -a/b^2, each taken at the output shape, then reduced
+            Op::Div => {
+                let t = tensor.inner.borrow();
+                let grad = t.grad.clone().unwrap();
+                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let out = &tensor.shape;
+                let a_vals = a.expand(out).item();
+                let b_vals = b.expand(out).item();
+                let ga = grad
+                    .iter()
+                    .zip(&b_vals)
+                    .map(|(g, bv)| g * 1. / bv)
+                    .collect();
+                let gb = grad.iter().zip(&a_vals).zip(&b_vals).map(|((g, av), bv)| g * -av / bv.powi(2)).collect();
+                a.add_to_grad(sum_to_shape(ga, out, &a.shape));
+                b.add_to_grad(sum_to_shape(gb, out, &b.shape));
+            }
+
             Op::Sum { dim, keepdim } => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();

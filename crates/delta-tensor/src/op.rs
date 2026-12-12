@@ -7,6 +7,7 @@ pub enum Op {
     Add,
     Sub,
     Mul,
+    Div,
     Sum {
         dim: Option<usize>,
         keepdim: bool,
@@ -34,6 +35,7 @@ impl std::fmt::Display for Op {
             Op::Add => write!(f, "Add"),
             Op::Sub => write!(f, "Sub"),
             Op::Mul => write!(f, "Mul"),
+            Op::Div => write!(f, "Div"),
             Op::Sum { dim: _, keepdim: _ } => write!(f, "Sum"),
             Op::Mean {
                 dim: _,

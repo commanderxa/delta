@@ -568,6 +568,7 @@ impl Tensor {
                 Op::Add => a_i + b_i,
                 Op::Sub => a_i - b_i,
                 Op::Mul => a_i * b_i,
+                Op::Div => a_i / b_i,
                 _ => unreachable!(),
             };
             for j in (0..ea.shape.len()).rev() {
@@ -807,7 +808,7 @@ impl Div for Tensor {
     type Output = Tensor;
 
     fn div(self, rhs: Self) -> Self::Output {
-        self * rhs.pow(-1)
+        Self::multicast_op(self, rhs, Op::Div)
     }
 }
 

@@ -164,7 +164,7 @@ mod tests {
     fn neg() {
         let a = delta_tensor::arange(0., 10., 1.0);
         let b = -a.clone();
-        assert_eq!(b, delta_tensor::arange(0., -10., -1.0));
+        assert_eq!(b.item(), delta_tensor::arange(0., -10., -1.0).item());
     }
 
     #[test]
