@@ -1,6 +1,6 @@
 pub mod init;
 pub mod operations;
-pub mod tensor_data;
+pub mod inner;
 
 use std::{
     cell::RefCell,
@@ -12,23 +12,23 @@ use std::{
 };
 
 use crate::{backward::Backward, op::Op, tensor};
-use tensor_data::TensorData;
+use inner::TensorImpl;
 
 #[derive(Clone, Debug, PartialEq)]
 /// # Tensor
 ///
 /// ### Holds the reference to the inner data inside.
 ///
-/// See the documentation for `TensorData`.
+/// See the documentation for `TensorImpl`.
 pub struct Tensor {
-    pub inner: Rc<RefCell<TensorData>>,
+    pub inner: Rc<RefCell<TensorImpl>>,
     pub shape: Vec<usize>,
     pub stride: Vec<usize>,
 }
 
 impl Tensor {
     /// Creates a new instance of a `Tensor`.
-    pub fn new(inner: TensorData, shape: &[usize]) -> Self {
+    pub fn new(inner: TensorImpl, shape: &[usize]) -> Self {
         let mut stride = vec![1; shape.len()];
         // compute stride
         for i in (0..shape.len() - 1).rev() {
@@ -65,7 +65,7 @@ impl Tensor {
     ///
     /// E.g. if the range is (-1.0..1.0) then each value in the tensor will be
     /// between -1 and 1.
-    pub(crate) fn fill_tensor(tensor: &mut TensorData, range: Range<f64>) {
+    pub(crate) fn fill_tensor(tensor: &mut TensorImpl, range: Range<f64>) {
         for i in 0..tensor.data.len() {
             let data = rand::random_range(range.clone());
             tensor.data[i] = data;
@@ -129,7 +129,7 @@ impl Tensor {
                 } else {
                     vec![1]
                 };
-                let inner = TensorData::from_op(
+                let inner = TensorImpl::from_op(
                     vec![value],
                     vec![self.clone()],
                     Op::Sum { dim: None, keepdim },
@@ -167,7 +167,7 @@ impl Tensor {
                     }
                 }
 
-                let inner_data = TensorData::from_op(
+                let inner_data = TensorImpl::from_op(
                     out,
                     vec![self.clone()],
                     Op::Sum {
@@ -191,7 +191,7 @@ impl Tensor {
                 } else {
                     vec![1]
                 };
-                let inner = TensorData::from_op(
+                let inner = TensorImpl::from_op(
                     vec![value],
                     vec![self.clone()],
                     Op::Mean {
@@ -233,7 +233,7 @@ impl Tensor {
                     }
                 }
 
-                let inner_data = TensorData::from_op(
+                let inner_data = TensorImpl::from_op(
                     out,
                     vec![self.clone()],
                     Op::Mean {
@@ -405,7 +405,7 @@ impl Tensor {
         for item in data.iter_mut() {
             *item = E.powf(*item);
         }
-        let inner = TensorData::from_op(data, vec![self.clone()], Op::Exp(self.clone()));
+        let inner = TensorImpl::from_op(data, vec![self.clone()], Op::Exp(self.clone()));
         Tensor::new(inner, &self.shape)
     }
 
@@ -450,7 +450,7 @@ impl Tensor {
         t
     }
 
-    /// Add a `Vec<f64>` value to the gradient inside the `TensorData`.
+    /// Add a `Vec<f64>` value to the gradient inside the `TensorImpl`.
     pub(crate) fn add_to_grad(&self, data: Vec<f64>) {
         let mut t = self.inner.borrow_mut();
         let grad = t.grad.as_mut().expect("add_to_grad: tensor has no grad");
@@ -482,7 +482,7 @@ impl Tensor {
     pub fn pow(self, n: i32) -> Tensor {
         let data = self.item().iter().map(|a| a.powi(n)).collect::<Vec<f64>>();
         let shape = self.shape();
-        let inner = TensorData::from_op(data, vec![self], Op::Pow(n));
+        let inner = TensorImpl::from_op(data, vec![self], Op::Pow(n));
         Self::new(inner, &shape)
     }
 
@@ -502,7 +502,7 @@ impl Tensor {
 
         self.add_to_grad(vec![1.0]);
         for node in order.iter().rev() {
-            let op = node.inner.borrow()._op.clone();
+            let op = node.inner.borrow().op.clone();
             if let Some(op) = op {
                 op.backward(node);
             }
@@ -514,10 +514,10 @@ impl Tensor {
     /// Evokes Backward function in all components of the computational graph
     fn _backward(&self) {
         let t = self.inner.borrow();
-        if t.grad.is_some() && t._op.is_some() {
-            t._op.as_ref().unwrap().backward(&self);
-            if !t._prev.is_empty() {
-                for prev in t._prev.clone() {
+        if t.grad.is_some() && t.op.is_some() {
+            t.op.as_ref().unwrap().backward(&self);
+            if !t.prev.is_empty() {
+                for prev in t.prev.clone() {
                     prev._backward()
                 }
             }
@@ -583,7 +583,7 @@ impl Tensor {
             }
         }
         let shape = ea.shape();
-        let inner = TensorData::from_op(data, vec![a, b], op);
+        let inner = TensorImpl::from_op(data, vec![a, b], op);
         Self::new(inner, &shape)
     }
 
@@ -747,7 +747,7 @@ impl Tensor {
             }
         }
 
-        let inner_data = TensorData::from_op(data, tensors.to_vec(), Op::Cat { dim });
+        let inner_data = TensorImpl::from_op(data, tensors.to_vec(), Op::Cat { dim });
         Tensor::new(inner_data, &out_shape)
     }
 }
@@ -939,7 +939,7 @@ macro_rules! count_shape {
 
 fn build_topo(node: &Tensor, visited: &mut HashSet<usize>, order: &mut Vec<Tensor>) {
     if visited.insert(Rc::as_ptr(&node.inner) as usize) {
-        let prev = node.inner.borrow()._prev.clone();
+        let prev = node.inner.borrow().prev.clone();
         for p in &prev {
             build_topo(p, visited, order);
         }

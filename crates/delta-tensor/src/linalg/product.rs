@@ -1,4 +1,4 @@
-use crate::{Tensor, op::Op, tensor::tensor_data::TensorData};
+use crate::{Tensor, op::Op, tensor::inner::TensorImpl};
 
 /// Matrix multiplication
 ///
@@ -67,7 +67,7 @@ pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
         .into_iter()
         .chain(vec![a_shape[0], b_shape[b_shape.len() - 1]])
         .collect();
-    let inner = TensorData::from_op(result, vec![a, b], Op::MatMul);
+    let inner = TensorImpl::from_op(result, vec![a, b], Op::MatMul);
     Tensor::new(inner, &new_shape)
 }
 
@@ -124,6 +124,6 @@ pub fn cross(a: Tensor, b: Tensor) -> Tensor {
     let shape = a.shape();
     // computation
     // construct a Tensor
-    let inner = TensorData::from_op(result, vec![a, b], Op::Cross);
+    let inner = TensorImpl::from_op(result, vec![a, b], Op::Cross);
     Tensor::new(inner, &shape)
 }

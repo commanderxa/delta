@@ -1,4 +1,4 @@
-use delta_tensor::{Tensor, op::Op, tensor::tensor_data::TensorData};
+use delta_tensor::{Tensor, op::Op, tensor::inner::TensorImpl};
 
 pub fn relu(x: Tensor) -> Tensor {
     let mut data = x.item();
@@ -6,13 +6,13 @@ pub fn relu(x: Tensor) -> Tensor {
         *item = if *item > 0.0 { *item } else { 0.0 }
     }
     let shape = x.shape();
-    let inner = TensorData::from_op(data, vec![x], Op::ReLU);
+    let inner = TensorImpl::from_op(data, vec![x], Op::ReLU);
     Tensor::new(inner, &shape)
 }
 
 pub fn sigmoid(x: Tensor) -> Tensor {
     let data = ((-x.clone()).exp() + 1.0 as f64).pow(-1);
-    let inner = TensorData::from_op(data.item(), vec![x.clone()], Op::Sigmoid);
+    let inner = TensorImpl::from_op(data.item(), vec![x.clone()], Op::Sigmoid);
     Tensor::new(inner, &data.shape)
 }
 
@@ -59,6 +59,6 @@ pub fn softmax(x: Tensor, dim: isize) -> Tensor {
         }
     }
     // create new tensor
-    let inner = TensorData::from_op(result, vec![x.clone()], Op::Softmax(x, dim));
+    let inner = TensorImpl::from_op(result, vec![x.clone()], Op::Softmax(x, dim));
     Tensor::new(inner, &shape)
 }

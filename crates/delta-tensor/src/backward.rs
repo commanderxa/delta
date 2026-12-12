@@ -1,4 +1,4 @@
-use crate::{Tensor, linalg, op::Op, tensor::tensor_data::TensorData};
+use crate::{Tensor, linalg, op::Op, tensor::inner::TensorImpl};
 
 /// Backward trait for backpropagation operation.
 pub trait Backward {
@@ -16,7 +16,7 @@ impl Backward for Op {
             Op::Add | Op::Sub => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let (a, b) = (&t.prev[0], &t.prev[1]);
                 let sign = if matches!(self, Op::Sub) { -1.0 } else { 1.0 };
                 let gb = grad.iter().map(|g| sign * g).collect();
                 a.add_to_grad(sum_to_shape(grad, &tensor.shape, &a.shape));
@@ -27,7 +27,7 @@ impl Backward for Op {
             Op::Mul => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let (a, b) = (&t.prev[0], &t.prev[1]);
                 let out = &tensor.shape;
                 let a_vals = a.expand(out).item();
                 let b_vals = b.expand(out).item();
@@ -41,7 +41,7 @@ impl Backward for Op {
             Op::Div => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let (a, b) = (&t._prev[0], &t._prev[1]);
+                let (a, b) = (&t.prev[0], &t.prev[1]);
                 let out = &tensor.shape;
                 let a_vals = a.expand(out).item();
                 let b_vals = b.expand(out).item();
@@ -58,7 +58,7 @@ impl Backward for Op {
             Op::Sum { dim, keepdim } => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let prev = &t._prev[0];
+                let prev = &t.prev[0];
                 let prev_shape = prev.shape.clone();
 
                 let back = match dim {
@@ -89,7 +89,7 @@ impl Backward for Op {
             } => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                let prev = &t._prev[0];
+                let prev = &t.prev[0];
                 let prev_shape = prev.shape.clone();
 
                 let mut back = match dim {
@@ -123,9 +123,9 @@ impl Backward for Op {
             Op::Pow(n) => {
                 let t = tensor.inner.borrow();
                 let n = *n;
-                let data = t._prev[0].item();
+                let data = t.prev[0].item();
                 let grad = t.grad.clone().unwrap();
-                t._prev[0].add_to_grad(
+                t.prev[0].add_to_grad(
                     data.iter()
                         .zip(grad)
                         .map(|(x, g)| n as f64 * x.powi(n - 1) * g)
@@ -138,7 +138,7 @@ impl Backward for Op {
             Op::Exp(_t) => {
                 let t = tensor.inner.borrow();
                 let grad = t.grad.clone().unwrap();
-                t._prev[0].add_to_grad(
+                t.prev[0].add_to_grad(
                     _t.exp()
                         .item()
                         .iter()
@@ -153,12 +153,12 @@ impl Backward for Op {
             // db = a.T @ dc
             Op::MatMul => {
                 let t = tensor.inner.borrow();
-                let d_c = Tensor::new(TensorData::from_f64(t.grad.clone().unwrap()), &tensor.shape)
+                let d_c = Tensor::new(TensorImpl::from_f64(t.grad.clone().unwrap()), &tensor.shape)
                     .requires_grad(false);
-                let a = t._prev[0].t();
-                let b = t._prev[1].t();
-                t._prev[0].add_to_grad(linalg::matmul(d_c.clone(), b).item());
-                t._prev[1].add_to_grad(linalg::matmul(a, d_c).item());
+                let a = t.prev[0].t();
+                let b = t.prev[1].t();
+                t.prev[0].add_to_grad(linalg::matmul(d_c.clone(), b).item());
+                t.prev[1].add_to_grad(linalg::matmul(a, d_c).item());
             }
 
             // Cross Section Multiplication backward
@@ -170,7 +170,7 @@ impl Backward for Op {
             // d(relu)/dx = { 1 if x > 0 else 0 }
             Op::ReLU => {
                 let t = tensor.inner.borrow();
-                let mut prev = t._prev[0].inner.borrow_mut();
+                let mut prev = t.prev[0].inner.borrow_mut();
                 let grad = prev.grad.as_mut().unwrap();
                 let outer_grad = t.grad.clone().unwrap();
                 for (i, (g, og)) in grad.iter_mut().zip(outer_grad).enumerate() {
@@ -190,7 +190,7 @@ impl Backward for Op {
                     .zip(sigmoid)
                     .map(|(a, b)| a * (b * (1. - b)))
                     .collect();
-                t._prev[0].add_to_grad(dx);
+                t.prev[0].add_to_grad(dx);
             }
 
             Op::Softmax(x, _) => {
@@ -208,7 +208,7 @@ impl Backward for Op {
                     }
                 }
                 let a = crate::tensor(&jacobian, &[n, n]).t();
-                t._prev[0].add_to_grad(a.item());
+                t.prev[0].add_to_grad(a.item());
             }
             Op::Cat { dim } => {
                 let t = tensor.inner.borrow();
@@ -218,12 +218,12 @@ impl Backward for Op {
                 let outer = shape[..*dim].iter().product();
                 let inner: usize = shape[*dim + 1..].iter().product();
 
-                // one gradient buffer per input, in the same order as `_prev`
-                let mut pieces: Vec<Vec<f64>> = vec![Vec::new(); t._prev.len()];
+                // one gradient buffer per input, in the same order as `prev`
+                let mut pieces: Vec<Vec<f64>> = vec![Vec::new(); t.prev.len()];
                 let mut cursor = 0;
 
                 for _ in 0..outer {
-                    for (i, p) in t._prev.iter().enumerate() {
+                    for (i, p) in t.prev.iter().enumerate() {
                         let len = p.shape[*dim] * inner;
                         // copy grad[cursor..cursor + len] onto the end of pieces[i]
                         // advance cursor by len
@@ -233,7 +233,7 @@ impl Backward for Op {
                 }
                 debug_assert_eq!(cursor, grad.len());
 
-                for (p, g) in t._prev.iter().zip(pieces) {
+                for (p, g) in t.prev.iter().zip(pieces) {
                     p.add_to_grad(g);
                 }
             }

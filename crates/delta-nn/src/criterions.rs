@@ -1,4 +1,4 @@
-use delta_tensor::{Tensor, op::Op, tensor::tensor_data::TensorData};
+use delta_tensor::Tensor;
 
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub enum Reduction {
