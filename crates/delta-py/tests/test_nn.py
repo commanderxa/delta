@@ -1,0 +1,103 @@
+"""Layers, activations, losses and the Python Module base class."""
+
+import math
+
+import pytest
+
+import delta
+import delta.nn as nn
+import delta.nn.functional as F
+from conftest import values
+
+
+def test_linear_shapes():
+    layer = nn.Linear(4, 3)
+    assert layer.weight.shape == [4, 3]
+    assert layer.bias is not None
+    assert layer(delta.zeros([5, 4])).shape == [5, 3]
+
+
+def test_linear_without_bias():
+    layer = nn.Linear(4, 3, bias=False)
+    assert layer.bias is None
+    assert len(layer.parameters()) == 1
+    # no bias: a zero input gives a zero output
+    assert values(layer(delta.zeros([2, 4]))) == [0.0] * 6
+
+
+def test_linear_init_range():
+    k = 1 / math.sqrt(16)
+    for v in values(nn.Linear(16, 8).weight):
+        assert -k <= v <= k
+
+
+def test_linear_computes_x_w_plus_b():
+    layer = nn.Linear(3, 2)
+    x = delta.tensor([[1.0, -2.0, 0.5]])
+    expected = x @ layer.weight.data + layer.bias.data
+    assert values(layer(x)) == pytest.approx(values(expected))
+
+
+def test_linear_parameters_get_gradients():
+    layer = nn.Linear(3, 2)
+    layer(delta.tensor([[1.0, 2.0, 3.0]])).sum().backward()
+    assert any(g != 0.0 for g in layer.weight.grad())
+    assert layer.bias.grad() == [1.0, 1.0]
+
+
+def test_module_collects_nested_parameters():
+    class MLP(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc1 = nn.Linear(2, 4)
+            self.fc2 = nn.Linear(4, 1, bias=False)
+
+        def forward(self, x):
+            return self.fc2(F.relu(self.fc1(x)))
+
+    model = MLP()
+    assert len(model.parameters()) == 3  # fc1.weight, fc1.bias, fc2.weight
+    assert model(delta.ones([5, 2])).shape == [5, 1]
+
+
+def test_module_is_abstract():
+    with pytest.raises(TypeError):
+        nn.Module()
+
+
+def test_relu():
+    assert values(F.relu(delta.tensor([-1.0, 0.0, 2.0]))) == [0.0, 0.0, 2.0]
+
+
+def test_sigmoid():
+    out = values(F.sigmoid(delta.tensor([0.0, 2.0])))
+    assert out == pytest.approx([0.5, 1 / (1 + math.exp(-2))])
+
+
+def test_softmax_rows_sum_to_one():
+    out = values(F.softmax(delta.tensor([[1.0, 2.0], [3.0, 5.0]]), -1))
+    assert out[0] + out[1] == pytest.approx(1.0)
+    assert out[2] + out[3] == pytest.approx(1.0)
+    assert out[1] == pytest.approx(math.exp(2) / (math.exp(1) + math.exp(2)))
+
+
+def test_mse_loss():
+    a = delta.tensor([1.0, 2.0, 3.0])
+    b = delta.tensor([1.0, 0.0, 0.0])
+    assert values(nn.MSELoss()(a, b)) == pytest.approx([13 / 3])
+    assert values(nn.MSELoss(nn.Reduction.SUM)(a, b)) == pytest.approx([13.0])
+    assert values(nn.MSELoss().measure(a, b)) == pytest.approx([13 / 3])
+
+
+def test_mse_loss_gradient():
+    a = delta.tensor([1.0, 2.0, 3.0])
+    nn.MSELoss()(a, delta.tensor([1.0, 0.0, 0.0])).backward()
+    # d/da mean((a - b)^2) = 2 (a - b) / n
+    assert a.grad == pytest.approx([0.0, 4 / 3, 2.0])
+
+
+def test_parameter_wraps_tensor():
+    p = nn.Parameter(delta.tensor([[1.0, 2.0]]))
+    assert p.shape == [1, 2]
+    assert values(p) == [1.0, 2.0]
+    assert values(p.data) == [1.0, 2.0]

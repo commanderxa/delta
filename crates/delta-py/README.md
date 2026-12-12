@@ -10,8 +10,7 @@ Requires Rust 1.100+, Python 3.10+ and [`uv`](https://docs.astral.sh/uv/).
 Run from the repository root:
 
 ```sh
-uv tool install maturin                 # once
-cd crates/delta-py && uv sync && cd -   # creates crates/delta-py/.venv
+cd crates/delta-py && uv sync --no-install-project && cd -   # .venv with maturin + pytest
 source crates/delta-py/.venv/bin/activate
 make py_develop                         # build and install into the venv
 ```
@@ -25,6 +24,17 @@ uv pip install --force-reinstall target/wheels/delta-*.whl
 
 `--force-reinstall` matters: every build has version `0.1.0`, so without it
 pip keeps the old wheel. Restart Jupyter kernels after reinstalling.
+
+## Tests
+
+```sh
+make py_test        # from the repository root
+```
+
+This creates `crates/delta-py/.venv` with the dev dependencies (`maturin`,
+`pytest`), builds the bindings into it, and runs `pytest` on `tests/`.
+Known bugs are in `tests/test_known_issues.py` as strict `xfail`s: when a fix
+makes one pass, pytest reports `XPASS` and the marker should be removed.
 
 ## Usage
 

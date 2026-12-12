@@ -131,6 +131,7 @@ Python bindings (needs [`uv`](https://docs.astral.sh/uv/) and `maturin`; details
 ```sh
 make py_develop     # build and install into the active virtualenv
 make py_release     # build a wheel into target/wheels
+make py_test        # build into crates/delta-py/.venv and run pytest
 ```
 
 ## Roadmap

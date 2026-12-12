@@ -20,6 +20,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       original.
 - [ ] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
       adding, so a ReLU input used elsewhere too loses that gradient.
+- [ ] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
 - [ ] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
@@ -54,8 +55,10 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [ ] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
 - [ ] Operator error messages all say `for +`.
 - [ ] `delta.optim` leaks `name` into its namespace.
-- [ ] Add `.venv` to `crates/delta-py/.gitignore`.
-- [ ] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`.
+- [x] Add `.venv` to `crates/delta-py/.gitignore`.
+- [x] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`
+      (`make py_test`). Known bugs live in `tests/test_known_issues.py` as
+      strict `xfail`s: remove the marker when a fix makes one pass.
 - [ ] Rust panics surface as `PanicException`; return `Result` for user errors
       (shape mismatch, ...) and map them to Python exceptions.
 - [ ] `CI.yml` lives in `crates/delta-py/.github/` (never runs); a root
