@@ -3,12 +3,7 @@ use pyo3::prelude::*;
 
 use crate::tensor::PyTensor;
 
-#[pyclass(
-    name = "Parameter",
-    module = "delta.nn",
-    unsendable,
-    skip_from_py_object
-)]
+#[pyclass(name = "Parameter", module = "delta.nn", unsendable)]
 #[derive(Clone)]
 pub struct PyParameter {
     pub(crate) inner: Parameter,

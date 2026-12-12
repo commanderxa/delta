@@ -9,7 +9,7 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
     Ok(())
 }
 
-#[pyclass(name = "Tensor", module = "delta", unsendable, skip_from_py_object)]
+#[pyclass(name = "Tensor", module = "delta", unsendable)]
 #[derive(Clone)]
 pub struct PyTensor {
     pub(crate) inner: Tensor,
