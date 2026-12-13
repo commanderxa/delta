@@ -300,6 +300,135 @@ mod tests {
         assert_eq!(a2.to_vec(), a2_e);
     }
 
+    // ---- min / max ----
+    //
+    // a = [[3, -1, 4],
+    //      [1,  5, -9]]
+    fn min_max_input() -> delta_tensor::Tensor {
+        delta_tensor::tensor(&[3., -1., 4., 1., 5., -9.], &[2, 3])
+    }
+
+    /// x[0] = [[5, 2], [7, 1]], x[1] = [[3, 8], [4, 6]]
+    fn min_max_input_3d() -> delta_tensor::Tensor {
+        delta_tensor::tensor(&[5., 2., 7., 1., 3., 8., 4., 6.], &[2, 2, 2])
+    }
+
+    #[test]
+    fn min() {
+        let a = min_max_input();
+        // whole tensor: a 0-D result, like torch.min(a)
+        let m = a.min(None, false);
+        assert_eq!(m.shape(), Vec::<usize>::new());
+        assert_eq!(m.item(), -9.);
+        assert_eq!(a.min(Some(0), false).to_vec(), vec![1., -1., -9.]);
+        assert_eq!(a.min(Some(1), false).to_vec(), vec![-1., -9.]);
+        assert_eq!(a.min(Some(-1), false).to_vec(), vec![-1., -9.]);
+    }
+
+    #[test]
+    fn max() {
+        let a = min_max_input();
+        let m = a.max(None, false);
+        assert_eq!(m.shape(), Vec::<usize>::new());
+        assert_eq!(m.item(), 5.);
+        assert_eq!(a.max(Some(0), false).to_vec(), vec![3., 5., 4.]);
+        assert_eq!(a.max(Some(1), false).to_vec(), vec![4., 5.]);
+        assert_eq!(a.max(Some(-1), false).to_vec(), vec![4., 5.]);
+    }
+
+    #[test]
+    fn min_max_keepdim_shapes() {
+        let a = min_max_input();
+        assert_eq!(a.max(Some(0), false).shape(), vec![3]);
+        assert_eq!(a.max(Some(0), true).shape(), vec![1, 3]);
+        assert_eq!(a.min(Some(1), true).shape(), vec![2, 1]);
+        assert_eq!(a.min(Some(1), true).to_vec(), vec![-1., -9.]);
+        // all dims with keepdim: every dim becomes 1, like `sum(None, true)`
+        assert_eq!(a.max(None, true).shape(), vec![1, 1]);
+        assert_eq!(a.max(None, true).to_vec(), vec![5.]);
+        // reducing the only dim of a 1-D tensor gives a 0-D one
+        let v = delta_tensor::tensor(&[2., 7., 1.], &[3]);
+        assert_eq!(v.max(Some(0), false).shape(), Vec::<usize>::new());
+        assert_eq!(v.max(Some(0), false).item(), 7.);
+    }
+
+    #[test]
+    fn min_max_middle_dim_of_3d() {
+        // outer and inner are both > 1 here: catches wrong output sizes/indexing
+        let x = min_max_input_3d();
+        assert_eq!(x.max(Some(1), false).to_vec(), vec![7., 2., 4., 8.]);
+        assert_eq!(x.min(Some(1), false).to_vec(), vec![5., 1., 3., 6.]);
+        assert_eq!(x.max(Some(0), false).to_vec(), vec![5., 8., 7., 6.]);
+        assert_eq!(x.max(Some(-1), false).to_vec(), vec![5., 7., 8., 6.]);
+        assert_eq!(x.min(Some(2), true).shape(), vec![2, 2, 1]);
+    }
+
+    #[test]
+    fn min_max_of_a_view() {
+        // a.t() = [[3, 1], [-1, 5], [4, -9]]
+        let t = min_max_input().t();
+        assert_eq!(t.max(Some(1), false).to_vec(), vec![3., 5., 4.]);
+        assert_eq!(t.min(Some(0), false).to_vec(), vec![-1., -9.]);
+    }
+
+    #[test]
+    fn max_propagates_nan() {
+        // like PyTorch: any NaN in the reduced elements gives NaN
+        let x = delta_tensor::tensor(&[1., f64::NAN, 3., 4., 5., 6.], &[2, 3]);
+        assert!(x.max(None, false).item().is_nan());
+        assert!(x.min(None, false).item().is_nan());
+        let rows = x.max(Some(1), false).to_vec();
+        assert!(rows[0].is_nan());
+        assert_eq!(rows[1], 6.);
+    }
+
+    #[test]
+    #[should_panic]
+    fn max_of_empty_tensor_panics() {
+        // PyTorch raises an error: there is no maximum of nothing
+        delta_tensor::tensor(&[], &[0]).max(None, false);
+    }
+
+    #[test]
+    fn max_backward_goes_to_the_maximum() {
+        let x = delta_tensor::tensor(&[1., 3., 2.], &[3]);
+        x.max(None, false).backward();
+        assert_eq!(grad_of(&x), Some(vec![0., 1., 0.]));
+
+        let x = delta_tensor::tensor(&[1., 3., 2.], &[3]);
+        x.min(None, false).backward();
+        assert_eq!(grad_of(&x), Some(vec![1., 0., 0.]));
+    }
+
+    #[test]
+    fn max_backward_splits_ties_evenly() {
+        // whole-tensor max/min: equal extremes share the gradient, like PyTorch
+        let x = delta_tensor::tensor(&[3., 1., 3.], &[3]);
+        x.max(None, false).backward();
+        assert_eq!(grad_of(&x), Some(vec![0.5, 0., 0.5]));
+    }
+
+    #[test]
+    fn max_min_backward_along_dim() {
+        // one selected element per reduced slice
+        let a = min_max_input();
+        a.max(Some(1), false).sum(None, false).backward();
+        assert_eq!(grad_of(&a), Some(vec![0., 0., 1., 0., 1., 0.]));
+
+        let a = min_max_input();
+        a.min(Some(0), false).sum(None, false).backward();
+        assert_eq!(grad_of(&a), Some(vec![0., 1., 0., 1., 0., 1.]));
+    }
+
+    #[test]
+    fn max_backward_uses_the_incoming_gradient() {
+        // d/da sum(max(a, dim=1) * [2, 3]): 2 and 3 land on each row's maximum
+        let a = min_max_input();
+        let w = delta_tensor::tensor(&[2., 3.], &[2]);
+        (a.max(Some(1), false) * w).sum(None, false).backward();
+        assert_eq!(grad_of(&a), Some(vec![0., 0., 2., 0., 3., 0.]));
+    }
+
     // ---- 0-D (scalar) tensors ----
 
     #[test]
@@ -445,5 +574,142 @@ mod tests {
         assert_eq!(g.shape(), vec![2]);
         assert!(!g.is_requires_grad());
         assert!(g.grad().is_none());
+    }
+
+    // ── log ──────────────────────────────────────────────────────────────
+
+    fn assert_close(got: &[f64], want: &[f64]) {
+        assert_eq!(got.len(), want.len(), "length: {got:?} vs {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-12, "got {got:?}, want {want:?}");
+        }
+    }
+
+    #[test]
+    fn log_values() {
+        let e = std::f64::consts::E;
+        let x = delta_tensor::tensor(&[1., e, e * e], &[3]);
+        assert_close(&x.log().to_vec(), &[0., 1., 2.]);
+    }
+
+    #[test]
+    fn log2_and_log10_are_exact_on_powers() {
+        // exact, like f64::log2/log10 and PyTorch; `x.log(10.0)` would give
+        // log10(1000) = 2.9999999999999996
+        let x = delta_tensor::tensor(&[1., 2., 8., 1024.], &[4]);
+        assert_eq!(x.log2().to_vec(), vec![0., 1., 3., 10.]);
+        let x = delta_tensor::tensor(&[1., 10., 1000., 1e6], &[4]);
+        assert_eq!(x.log10().to_vec(), vec![0., 1., 3., 6.]);
+    }
+
+    #[test]
+    fn log_keeps_shape() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]);
+        assert_eq!(x.log().shape(), vec![2, 3]);
+        let s = delta_tensor::tensor(&[1.], &[]);
+        assert_eq!(s.log().shape(), Vec::<usize>::new());
+        assert_eq!(s.log().item(), 0.);
+    }
+
+    #[test]
+    fn log_of_non_positive_is_inf_or_nan() {
+        // no panic, like PyTorch: log(0) = -inf, log(x < 0) = NaN
+        let y = delta_tensor::tensor(&[0., -1.], &[2]).log().to_vec();
+        assert_eq!(y[0], f64::NEG_INFINITY);
+        assert!(y[1].is_nan());
+    }
+
+    #[test]
+    fn log_does_not_modify_its_input() {
+        let x = delta_tensor::tensor(&[1., 2., 4.], &[3]);
+        x.log().sum(None, false).backward();
+        assert_eq!(x.to_vec(), vec![1., 2., 4.]);
+        assert!(x.is_requires_grad());
+    }
+
+    #[test]
+    fn log_backward() {
+        // d ln(x)/dx = 1/x, d log2(x)/dx = 1/(x ln 2), d log10(x)/dx = 1/(x ln 10)
+        let data = [1., 2., 4.];
+        let (ln2, ln10) = (2f64.ln(), 10f64.ln());
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &[1., 0.5, 0.25]);
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log2().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &data.map(|v| 1. / (v * ln2)));
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log10().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &data.map(|v| 1. / (v * ln10)));
+    }
+
+    #[test]
+    fn log_backward_adds_to_other_gradients() {
+        // d(ln(x) + x)/dx = 1/x + 1: `x` is also used outside the log
+        let x = delta_tensor::tensor(&[1., 2., 4.], &[3]);
+        (x.log() + x.clone()).sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &[2., 1.5, 1.25]);
+    }
+
+    // ── negative dims ────────────────────────────────────────────────────
+
+    #[test]
+    fn normalize_dim_counts_from_the_end() {
+        use delta_tensor::normalize_dim;
+        assert_eq!(normalize_dim(0, 3), 0);
+        assert_eq!(normalize_dim(2, 3), 2);
+        assert_eq!(normalize_dim(-1, 3), 2);
+        assert_eq!(normalize_dim(-3, 3), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "dim 3 out of range for a 3-D tensor")]
+    fn normalize_dim_rejects_too_large() {
+        delta_tensor::normalize_dim(3, 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "dim -4 out of range for a 3-D tensor")]
+    fn normalize_dim_rejects_too_negative() {
+        delta_tensor::normalize_dim(-4, 3);
+    }
+
+    #[test]
+    fn sum_and_mean_negative_dim() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]);
+        // -1 is the last dim, -2 the first
+        assert_eq!(
+            x.sum(Some(-1), false).to_vec(),
+            x.sum(Some(1), false).to_vec()
+        );
+        assert_eq!(x.sum(Some(-1), false).to_vec(), vec![6., 15.]);
+        assert_eq!(x.sum(Some(-2), false).to_vec(), vec![5., 7., 9.]);
+        assert_eq!(x.sum(Some(-1), true).shape(), vec![2, 1]);
+        assert_eq!(x.mean(Some(-1), false).to_vec(), vec![2., 5.]);
+        assert_eq!(x.mean(Some(-2), true).shape(), vec![1, 3]);
+        assert_eq!(x.mean(Some(-2), true).to_vec(), vec![2.5, 3.5, 4.5]);
+    }
+
+    #[test]
+    #[should_panic(expected = "out of range")]
+    fn sum_rejects_dim_out_of_range() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4.], &[2, 2]);
+        x.sum(Some(-3), false);
+    }
+
+    #[test]
+    fn cat_negative_dim() {
+        let a = delta_tensor::tensor(&[1., 2., 3., 4.], &[2, 2]);
+        let b = delta_tensor::tensor(&[5., 6., 7., 8.], &[2, 2]);
+        let last = delta_tensor::cat(&[a.clone(), b.clone()], -1);
+        assert_eq!(last.shape(), vec![2, 4]);
+        assert_eq!(
+            last.to_vec(),
+            delta_tensor::cat(&[a.clone(), b.clone()], 1).to_vec()
+        );
+        assert_eq!(delta_tensor::cat(&[a, b], -2).shape(), vec![4, 2]);
     }
 }

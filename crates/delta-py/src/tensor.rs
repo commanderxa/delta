@@ -95,16 +95,69 @@ impl PyTensor {
     }
 
     #[pyo3(signature = (dim=None, keepdim=false))]
-    fn sum(&self, dim: Option<usize>, keepdim: bool) -> Self {
+    fn sum(&self, dim: Option<isize>, keepdim: bool) -> Self {
         Self {
             inner: self.inner.sum(dim, keepdim),
         }
     }
 
     #[pyo3(signature = (dim=None, keepdim=false))]
-    fn mean(&self, dim: Option<usize>, keepdim: bool) -> Self {
+    fn mean(&self, dim: Option<isize>, keepdim: bool) -> Self {
         Self {
             inner: self.inner.mean(dim, keepdim),
+        }
+    }
+
+    /// Smallest value overall (0-D) or along `dim`. Unlike `torch.min(x, dim)`
+    /// it returns only the values, not `(values, indices)`.
+    #[pyo3(signature = (dim=None, keepdim=false))]
+    fn min(&self, dim: Option<isize>, keepdim: bool) -> Self {
+        Self {
+            inner: self.inner.min(dim, keepdim),
+        }
+    }
+
+    /// Largest value overall (0-D) or along `dim`, values only.
+    #[pyo3(signature = (dim=None, keepdim=false))]
+    fn max(&self, dim: Option<isize>, keepdim: bool) -> Self {
+        Self {
+            inner: self.inner.max(dim, keepdim),
+        }
+    }
+
+    /// `x ** n` for an integer exponent.
+    fn pow(&self, n: i32) -> Self {
+        Self {
+            inner: self.inner.clone().pow(n),
+        }
+    }
+
+    fn __pow__(&self, n: i32, _modulo: Option<Py<PyAny>>) -> Self {
+        self.pow(n)
+    }
+
+    fn exp(&self) -> Self {
+        Self {
+            inner: self.inner.exp(),
+        }
+    }
+
+    /// Natural logarithm.
+    fn log(&self) -> Self {
+        Self {
+            inner: self.inner.log(),
+        }
+    }
+
+    fn log2(&self) -> Self {
+        Self {
+            inner: self.inner.log2(),
+        }
+    }
+
+    fn log10(&self) -> Self {
+        Self {
+            inner: self.inner.log10(),
         }
     }
 

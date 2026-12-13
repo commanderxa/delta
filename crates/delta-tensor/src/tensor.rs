@@ -12,7 +12,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::{backward::Backward, op::Op, tensor};
+use crate::{backward::Backward, normalize_dim, op::Op, tensor};
 use impl_::TensorImpl;
 
 type TensorImplRef = Rc<RefCell<TensorImpl>>;
@@ -117,133 +117,156 @@ impl Tensor {
         self.inner.borrow().requires_grad
     }
 
-    pub fn sum(&self, dim: Option<usize>, keepdim: bool) -> Tensor {
-        let shape = self.shape();
-        match dim {
+    /// Sums all elements (`dim = None`) or along `dim`. A negative `dim`
+    /// counts from the end, as in PyTorch: `-1` is the last dimension.
+    pub fn sum(&self, dim: Option<isize>, keepdim: bool) -> Tensor {
+        let dim = self.normalize_opt_dim(dim);
+        let (data, shape) = self.sum_values(dim, keepdim);
+        self.reduced(data, &shape, Op::Sum { dim, keepdim })
+    }
+
+    /// Mean of all elements (`dim = None`) or along `dim`. A negative `dim`
+    /// counts from the end, as in PyTorch: `-1` is the last dimension.
+    pub fn mean(&self, dim: Option<isize>, keepdim: bool) -> Tensor {
+        let dim = self.normalize_opt_dim(dim);
+        // number of elements averaged into each output value
+        let count = match dim {
+            None => self.numel(),
+            Some(d) => self.shape()[d],
+        };
+        assert!(count > 0, "mean of empty tensor is undefined");
+        let (mut data, shape) = self.sum_values(dim, keepdim);
+        data.iter_mut().for_each(|v| *v /= count as f64);
+        self.reduced(
+            data,
+            &shape,
+            Op::Mean {
+                dim,
+                keepdim,
+                count,
+            },
+        )
+    }
+
+    /// Smallest element (`dim = None`, a 0-D result) or smallest along `dim`.
+    pub fn min(&self, dim: Option<isize>, keepdim: bool) -> Tensor {
+        self.extremum(
+            dim,
+            keepdim,
+            f64::INFINITY,
+            |a, b| if a.is_nan() { a } else if b.is_nan() || b < a { b } else { a },
+            |dim, keepdim| Op::Min { dim, keepdim },
+        )
+    }
+
+    /// Largest element (`dim = None`, a 0-D result) or largest along `dim`.
+    pub fn max(&self, dim: Option<isize>, keepdim: bool) -> Tensor {
+        self.extremum(
+            dim,
+            keepdim,
+            f64::NEG_INFINITY,
+            |a, b| if a.is_nan() { a } else if b.is_nan() || b > a { b } else { a },
+            |dim, keepdim| Op::Max { dim, keepdim },
+        )
+    }
+
+    /// Shared body of `min` and `max`: `pick` keeps the smaller or larger
+    /// of two values, starting from `init`.
+    fn extremum(
+        &self,
+        dim: Option<isize>,
+        keepdim: bool,
+        init: f64,
+        pick: fn(f64, f64) -> f64,
+        op: fn(Option<usize>, bool) -> Op,
+    ) -> Tensor {
+        assert!(self.numel() > 0, "max/min of an empty tensor is undefined");
+        let dim = self.normalize_opt_dim(dim);
+        let (data, shape) = match dim {
             None => {
-                let value: f64 = self.to_vec().iter().sum();
-                let out_shape = if keepdim {
-                    vec![1; shape.len().max(1)]
+                let shape = if keepdim {
+                    vec![1; self.shape().len()]
                 } else {
-                    vec![1]
+                    vec![]
                 };
-                let inner = TensorImpl::from_op(
-                    vec![value],
-                    &out_shape,
-                    vec![self.clone()],
-                    Op::Sum { dim: None, keepdim },
-                );
-                Tensor::new(inner)
+                (vec![self.to_vec().into_iter().fold(init, pick)], shape)
             }
-            Some(dim) => {
-                assert!(dim < shape.len(), "sum: dim out of range");
+            Some(d) => self.reduce_dim(d, keepdim, init, pick),
+        };
+        self.reduced(data, &shape, op(dim, keepdim))
+    }
 
-                let input = self.to_vec();
-                let outer: usize = shape[..dim].iter().product();
-                let reduce: usize = shape[dim];
-                let inner: usize = shape[dim + 1..].iter().product();
+    // ── reduction helpers ────────────────────────────────────────────────
 
-                let mut out = vec![0.0; outer * inner];
+    /// `dim` with negative values counted from the end (see `normalize_dim`).
+    fn normalize_opt_dim(&self, dim: Option<isize>) -> Option<usize> {
+        dim.map(|d| normalize_dim(d, self.shape().len()))
+    }
 
-                for o in 0..outer {
-                    for i in 0..inner {
-                        let mut acc = 0.0;
-                        for r in 0..reduce {
-                            let idx = o * reduce * inner + r * inner + i;
-                            acc += input[idx];
-                        }
-                        out[o * inner + i] = acc;
-                    }
-                }
-
-                let mut out_shape = shape.clone();
-                if keepdim {
-                    out_shape[dim] = 1;
-                } else {
-                    // reducing the only dim of a 1-D tensor gives a 0-D one
-                    out_shape.remove(dim);
-                }
-
-                let inner_data = TensorImpl::from_op(
-                    out,
-                    &out_shape,
-                    vec![self.clone()],
-                    Op::Sum {
-                        dim: Some(dim),
-                        keepdim,
-                    },
-                );
-                Tensor::new(inner_data)
-            }
+    /// Values and shape of `sum`, shared with `mean`.
+    fn sum_values(&self, dim: Option<usize>, keepdim: bool) -> (Vec<f64>, Vec<usize>) {
+        match dim {
+            None => (
+                vec![self.to_vec().iter().sum()],
+                self.all_reduced_shape(keepdim),
+            ),
+            Some(d) => self.reduce_dim(d, keepdim, 0.0, |a, b| a + b),
         }
     }
 
-    pub fn mean(&self, dim: Option<usize>, keepdim: bool) -> Tensor {
+    /// Reduces along `dim` with `f`, starting from `init` in every slice.
+    /// Returns the values (row-major) and the output shape.
+    fn reduce_dim(
+        &self,
+        dim: usize,
+        keepdim: bool,
+        init: f64,
+        f: impl Fn(f64, f64) -> f64,
+    ) -> (Vec<f64>, Vec<usize>) {
         let shape = self.shape();
-        match dim {
-            None => {
-                let n = self.numel();
-                assert!(n > 0, "mean of empty tensor is undefined");
-                let value: f64 = self.to_vec().iter().sum::<f64>() / n as f64;
-                let out_shape = if keepdim {
-                    vec![1; shape.len().max(1)]
-                } else {
-                    vec![1]
-                };
-                let inner = TensorImpl::from_op(
-                    vec![value],
-                    &out_shape,
-                    vec![self.clone()],
-                    Op::Mean {
-                        dim: None,
-                        keepdim,
-                        count: n,
-                    },
-                );
-                Tensor::new(inner)
-            }
-            Some(dim) => {
-                assert!(dim < shape.len(), "mean: dim out of range");
+        let input = self.to_vec();
+        // view the input as [outer, reduce, inner] and reduce the middle axis
+        let outer: usize = shape[..dim].iter().product();
+        let reduce = shape[dim];
+        let inner: usize = shape[dim + 1..].iter().product();
 
-                let input = self.to_vec();
-                let outer: usize = shape[..dim].iter().product();
-                let reduce: usize = shape[dim];
-                let inner: usize = shape[dim + 1..].iter().product();
-
-                let mut out = vec![0.0; outer * inner];
-
-                for o in 0..outer {
-                    for i in 0..inner {
-                        let mut acc = 0.0;
-                        for r in 0..reduce {
-                            let idx = o * reduce * inner + r * inner + i;
-                            acc += input[idx];
-                        }
-                        out[o * inner + i] = acc / reduce as f64;
-                    }
+        let mut out = vec![init; outer * inner];
+        for o in 0..outer {
+            for r in 0..reduce {
+                for i in 0..inner {
+                    let acc = &mut out[o * inner + i];
+                    *acc = f(*acc, input[(o * reduce + r) * inner + i]);
                 }
-
-                let mut out_shape = shape.clone();
-                if keepdim {
-                    out_shape[dim] = 1;
-                } else {
-                    // reducing the only dim of a 1-D tensor gives a 0-D one
-                    out_shape.remove(dim);
-                }
-
-                let inner_data = TensorImpl::from_op(
-                    out,
-                    &out_shape,
-                    vec![self.clone()],
-                    Op::Mean {
-                        dim: Some(dim),
-                        keepdim,
-                        count: reduce,
-                    },
-                );
-                Tensor::new(inner_data)
             }
         }
+        (out, self.dim_reduced_shape(dim, keepdim))
+    }
+
+    /// Shape after reducing `dim`: kept as 1, or removed (a 1-D input then
+    /// gives a 0-D result).
+    fn dim_reduced_shape(&self, dim: usize, keepdim: bool) -> Vec<usize> {
+        let mut shape = self.shape();
+        if keepdim {
+            shape[dim] = 1;
+        } else {
+            shape.remove(dim);
+        }
+        shape
+    }
+
+    /// Shape of `sum`/`mean` over all elements: all ones with `keepdim`,
+    /// otherwise `[1]`.
+    fn all_reduced_shape(&self, keepdim: bool) -> Vec<usize> {
+        if keepdim {
+            vec![1; self.shape().len().max(1)]
+        } else {
+            vec![1]
+        }
+    }
+
+    /// Wraps a reduction result into a tensor that records `op` on `self`.
+    fn reduced(&self, data: Vec<f64>, shape: &[usize], op: Op) -> Tensor {
+        Tensor::new(TensorImpl::from_op(data, shape, vec![self.clone()], op))
     }
 
     /// Transpose
@@ -394,6 +417,24 @@ impl Tensor {
             Op::Exp(self.clone()),
         );
         Tensor::new(inner)
+    }
+
+    fn log_with(&self, base: f64, f: fn(f64) -> f64) -> Tensor {
+        let data = self.to_vec().into_iter().map(f).collect();
+        let inner = TensorImpl::from_op(data, &self.shape(), vec![self.clone()], Op::Log(base));
+        Tensor::new(inner)
+    }
+
+    pub fn log(&self) -> Tensor {
+        self.log_with(E, f64::ln)
+    }
+
+    pub fn log2(&self) -> Tensor {
+        self.log_with(2.0, f64::log2)
+    }
+
+    pub fn log10(&self) -> Tensor {
+        self.log_with(10.0, f64::log10)
     }
 
     /// Exapnds tesnor along its dimensions.
@@ -657,22 +698,9 @@ impl Tensor {
     /// All tensors must have the same shape except in the `dim` axis.
     pub fn cat(tensors: &[Tensor], dim: isize) -> Self {
         assert!(!tensors.is_empty(), "cat: need at least one tensor");
-        assert!(dim >= -1, "cat: `dim` cannot be negative integer");
-
         let ndim = tensors[0].shape().len();
-
-        let dim: usize = if dim == -1 {
-            tensors[0].shape().len() - 1
-        } else {
-            dim as usize
-        };
-
-        assert!(
-            dim < ndim,
-            "cat: dim {} out of range for {}-D tensor",
-            dim,
-            ndim
-        );
+        // a negative `dim` counts from the end: -1 is the last dimension
+        let dim = normalize_dim(dim, ndim);
 
         // Validate all shapes match except on `dim`
         for t in tensors.iter().skip(1) {
@@ -791,17 +819,32 @@ impl Neg for Tensor {
 
 macro_rules! impl_scalar_op {
     ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) =>  {
+
+        impl $atrait<Tensor> for Tensor {
+            fn $amethod(&mut self, rhs: Tensor) {
+                *self = self.clone() $op rhs;
+            }
+        }
+
         $(
             impl $trait<$t> for Tensor {
                 type Output = Tensor;
                 fn $method(self, rhs: $t) -> Self::Output {
-                    self $op tensor(&[rhs as f64], &[1])
+                    self $op tensor(&[rhs as f64], &[]).requires_grad(false)
                 }
             }
 
             impl $atrait<$t> for Tensor {
                 fn $amethod(&mut self, rhs: $t) {
                     *self = self.clone() $op rhs;
+                }
+            }
+
+            impl $trait<Tensor> for $t {
+                type Output = Tensor;
+
+                fn $method(self, rhs: Tensor) -> Tensor {
+                    tensor(&[self as f64], &[]).requires_grad(false) $op rhs
                 }
             }
         )+

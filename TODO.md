@@ -22,7 +22,13 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       adding, so a ReLU input used elsewhere too loses that gradient.
 - [x] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
-- [ ] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
+- [x] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
+- [ ] `F::one_hot`: `num_classes = -1` should infer `max(index) + 1` (now it
+      takes the input's last dim size); reject negative / fractional / too
+      large indices with a clear message (now cast with `as usize`); return a
+      tensor with `requires_grad(false)`.
+- [ ] Move the log-softmax in `CrossEntropyLoss::measure` into
+      `F::log_softmax(x, dim)`.
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
       is `todo!()`.
 - [ ] `Op::Exp` stores its input tensor; backward can use the output
@@ -45,6 +51,10 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `[lints] workspace = true` (`delta-nn`, `delta-macros`, `delta-py`),
       unused deps (`float8`, `half`, `num-traits`, `cudarc`, `pyo3` entry).
 - [ ] Mark or fix `gradcheck::cat` until `cat` is differentiable.
+- [ ] `min` / `max` with a `dim` return only the values. PyTorch's
+      `torch.max(x, dim)` returns `(values, indices)` (and has `argmax` /
+      `argmin`); add the indices once there are integer tensors (`i64`, see
+      the dtype roadmap). Python's `Tensor.max(dim)` then returns a tuple.
 
 ## Python bindings
 

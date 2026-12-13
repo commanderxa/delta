@@ -83,3 +83,32 @@ def test_transpose_gradient_lands_in_input_layout():
     (x.T * weights).sum().backward()
     # x.T[i][j] = x[j][i], so x[j][i] gets weights[i][j]
     assert x.grad == [1.0, 100.0, 10.0, 1000.0]
+
+
+def test_log_gradient():
+    gradcheck(lambda x: x.log(), [[0.5, 1.0], [2.0, 3.0]])
+    gradcheck(lambda x: x.log2() + x.log10(), [[0.5, 1.0], [2.0, 3.0]])
+
+
+def test_max_min_gradient_whole_tensor():
+    # the gradient goes to the extreme element; ties share it
+    x = delta.tensor([1.0, 3.0, 2.0])
+    x.max().backward()
+    assert x.grad == [0.0, 1.0, 0.0]
+    x = delta.tensor([3.0, 1.0, 3.0])
+    x.max().backward()
+    assert x.grad == [0.5, 0.0, 0.5]
+    x = delta.tensor([1.0, 3.0, 2.0])
+    x.min().backward()
+    assert x.grad == [1.0, 0.0, 0.0]
+
+
+def test_max_min_gradient_along_dim():
+    # one extreme per row of [[3, -1, 4], [1, 5, -9]]: max 4 and 5, min -1 and -9
+    x = delta.tensor([[3.0, -1.0, 4.0], [1.0, 5.0, -9.0]])
+    x.max(1).sum().backward()
+    assert x.grad == [0.0, 0.0, 1.0, 0.0, 1.0, 0.0]
+    x = delta.tensor([[3.0, -1.0, 4.0], [1.0, 5.0, -9.0]])
+    x.min(-1).sum().backward()
+    assert x.grad == [0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    gradcheck(lambda x: x.max(0), [[3.0, -1.0, 4.0], [1.0, 5.0, -9.0]])
