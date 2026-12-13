@@ -1,4 +1,4 @@
-use crate::Tensor;
+use crate::{DType, Tensor};
 
 #[allow(clippy::upper_case_acronyms)]
 #[derive(Clone, Debug)]
@@ -45,6 +45,10 @@ pub enum Op {
     },
     /// Size-1 dims stretched (stride 0) or new leading dims added.
     Expand,
+    /// Conversion to another dtype; `from` is the input's dtype.
+    Cast {
+        from: DType,
+    },
 }
 
 impl std::fmt::Display for Op {
@@ -74,6 +78,7 @@ impl std::fmt::Display for Op {
             Op::View => write!(f, "View"),
             Op::Transpose { dim0, dim1 } => write!(f, "Transpose({dim0},{dim1})"),
             Op::Expand => write!(f, "Expand"),
+            Op::Cast { from: _ } => write!(f, "Cast"),
         }
     }
 }

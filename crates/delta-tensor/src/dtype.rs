@@ -75,3 +75,8 @@ pub fn promote(a: DType, b: DType) -> Result<DType, PromoteError> {
         _ => Ok(if a.rank() >= b.rank() { a } else { b }),
     }
 }
+
+/// The dtype used when none is given: by `tensor`, `from_vec` and op results.
+pub fn default_dtype() -> DType {
+    DType::F64
+}

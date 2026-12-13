@@ -12,7 +12,8 @@ use std::{
     rc::Rc,
 };
 
-use crate::{backward::Backward, normalize_dim, op::Op, tensor};
+use crate::{DType, backward::Backward, normalize_dim, op::Op, tensor};
+use crate::tensor::storage::Storage;
 use impl_::TensorImpl;
 
 type TensorImplRef = Rc<RefCell<TensorImpl>>;
@@ -60,6 +61,11 @@ impl Tensor {
         self.inner.borrow().storage.to_vec()
     }
 
+    /// The element type of the tensor's storage.
+    pub fn dtype(&self) -> DType {
+        self.inner.borrow().dtype()
+    }
+
     /// Fills the given empty tensor with a values with an inputted range. It
     /// also sets the gradients to 0.
     ///
@@ -80,6 +86,31 @@ impl Tensor {
     /// Returns the elements of the tensor in logical (row-major) order.
     pub fn to_vec(&self) -> Vec<f64> {
         self.inner.borrow().values()
+    }
+
+    /// Returns the tensor converted to `dtype`, like PyTorch's `.to(dtype)`.
+    ///
+    /// If the tensor already has `dtype`, it is returned as is (the same
+    /// node, no copy). Otherwise the result is a new contiguous tensor
+    /// recording `Op::Cast`, so gradients flow back to `self`. Narrowing
+    /// (e.g. f64 -> f16) rounds to the nearest representable value.
+    pub fn to(&self, dtype: DType) -> Tensor {
+        let from = self.dtype();
+        if from == dtype {
+            return self.clone(); // same node, no copy; PyTorch does this too
+        }
+        let t = self.inner.borrow();
+        // values() reads a view in logical order, so transposed or expanded
+        // tensors are cast as they appear, not as their storage is laid out.
+        // Going through f64 is exact for every float dtype.
+        let storage = Storage::from_f64(t.values(), dtype);
+        let inner = TensorImpl::from_op_storage(
+            storage,
+            &self.shape(),
+            vec![self.clone()],
+            Op::Cast { from: from },
+        );
+        Tensor::new(inner)
     }
 
     /// The value of a one-element tensor, as in PyTorch.
