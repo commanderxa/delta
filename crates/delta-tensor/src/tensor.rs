@@ -396,6 +396,24 @@ impl Tensor {
         Tensor::new(inner)
     }
 
+    fn log_with(&self, base: f64, f: fn(f64) -> f64) -> Tensor {
+        let data = self.to_vec().into_iter().map(f).collect();
+        let inner = TensorImpl::from_op(data, &self.shape(), vec![self.clone()], Op::Log(base));
+        Tensor::new(inner)
+    }
+
+    pub fn log(&self) -> Tensor {
+        self.log_with(E, f64::ln)
+    }
+
+    pub fn log2(&self) -> Tensor {
+        self.log_with(2.0, f64::log2)
+    }
+
+    pub fn log10(&self) -> Tensor {
+        self.log_with(10.0, f64::log10)
+    }
+
     /// Exapnds tesnor along its dimensions.
     ///
     /// Takes new shape.
@@ -795,13 +813,21 @@ macro_rules! impl_scalar_op {
             impl $trait<$t> for Tensor {
                 type Output = Tensor;
                 fn $method(self, rhs: $t) -> Self::Output {
-                    self $op tensor(&[rhs as f64], &[1])
+                    self $op tensor(&[rhs as f64], &[]).requires_grad(false)
                 }
             }
 
             impl $atrait<$t> for Tensor {
                 fn $amethod(&mut self, rhs: $t) {
                     *self = self.clone() $op rhs;
+                }
+            }
+
+            impl $trait<Tensor> for $t {
+                type Output = Tensor;
+
+                fn $method(self, rhs: Tensor) -> Tensor {
+                    tensor(&[self as f64], &[]).requires_grad(false) $op rhs
                 }
             }
         )+

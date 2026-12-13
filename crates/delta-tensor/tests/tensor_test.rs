@@ -446,4 +446,82 @@ mod tests {
         assert!(!g.is_requires_grad());
         assert!(g.grad().is_none());
     }
+
+    // ── log ──────────────────────────────────────────────────────────────
+
+    fn assert_close(got: &[f64], want: &[f64]) {
+        assert_eq!(got.len(), want.len(), "length: {got:?} vs {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-12, "got {got:?}, want {want:?}");
+        }
+    }
+
+    #[test]
+    fn log_values() {
+        let e = std::f64::consts::E;
+        let x = delta_tensor::tensor(&[1., e, e * e], &[3]);
+        assert_close(&x.log().to_vec(), &[0., 1., 2.]);
+    }
+
+    #[test]
+    fn log2_and_log10_are_exact_on_powers() {
+        // exact, like f64::log2/log10 and PyTorch; `x.log(10.0)` would give
+        // log10(1000) = 2.9999999999999996
+        let x = delta_tensor::tensor(&[1., 2., 8., 1024.], &[4]);
+        assert_eq!(x.log2().to_vec(), vec![0., 1., 3., 10.]);
+        let x = delta_tensor::tensor(&[1., 10., 1000., 1e6], &[4]);
+        assert_eq!(x.log10().to_vec(), vec![0., 1., 3., 6.]);
+    }
+
+    #[test]
+    fn log_keeps_shape() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]);
+        assert_eq!(x.log().shape(), vec![2, 3]);
+        let s = delta_tensor::tensor(&[1.], &[]);
+        assert_eq!(s.log().shape(), Vec::<usize>::new());
+        assert_eq!(s.log().item(), 0.);
+    }
+
+    #[test]
+    fn log_of_non_positive_is_inf_or_nan() {
+        // no panic, like PyTorch: log(0) = -inf, log(x < 0) = NaN
+        let y = delta_tensor::tensor(&[0., -1.], &[2]).log().to_vec();
+        assert_eq!(y[0], f64::NEG_INFINITY);
+        assert!(y[1].is_nan());
+    }
+
+    #[test]
+    fn log_does_not_modify_its_input() {
+        let x = delta_tensor::tensor(&[1., 2., 4.], &[3]);
+        x.log().sum(None, false).backward();
+        assert_eq!(x.to_vec(), vec![1., 2., 4.]);
+        assert!(x.is_requires_grad());
+    }
+
+    #[test]
+    fn log_backward() {
+        // d ln(x)/dx = 1/x, d log2(x)/dx = 1/(x ln 2), d log10(x)/dx = 1/(x ln 10)
+        let data = [1., 2., 4.];
+        let (ln2, ln10) = (2f64.ln(), 10f64.ln());
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &[1., 0.5, 0.25]);
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log2().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &data.map(|v| 1. / (v * ln2)));
+
+        let x = delta_tensor::tensor(&data, &[3]);
+        x.log10().sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &data.map(|v| 1. / (v * ln10)));
+    }
+
+    #[test]
+    fn log_backward_adds_to_other_gradients() {
+        // d(ln(x) + x)/dx = 1/x + 1: `x` is also used outside the log
+        let x = delta_tensor::tensor(&[1., 2., 4.], &[3]);
+        (x.log() + x.clone()).sum(None, false).backward();
+        assert_close(&grad_of(&x).unwrap(), &[2., 1.5, 1.25]);
+    }
 }

@@ -153,6 +153,20 @@ impl Backward for Op {
                 );
             }
 
+            // Logarithm backward
+            // d(log_b(x)) / dx = 1 / (x * ln(b))
+            Op::Log(base) => {
+                let t = tensor.inner.borrow();
+                let ln_b = base.ln();
+                let dx = t.prev[0]
+                    .to_vec()
+                    .iter()
+                    .zip(grad_values(&t))
+                    .map(|(x, g)| g / (x * ln_b))
+                    .collect();
+                t.prev[0].add_to_grad(dx);
+            }
+
             // Matrix Multiplication backward
             // da = dc @ b.T
             // db = a.T @ dc
