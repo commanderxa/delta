@@ -10,6 +10,7 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
     parent.add_function(wrap_pyfunction!(max, parent)?)?;
     parent.add_function(wrap_pyfunction!(exp, parent)?)?;
     parent.add_function(wrap_pyfunction!(log, parent)?)?;
+    parent.add_function(wrap_pyfunction!(pow, parent)?)?;
     parent.add_function(wrap_pyfunction!(cat, parent)?)?;
     Ok(())
 }
@@ -50,6 +51,13 @@ pub fn max(input: PyRef<'_, PyTensor>, dim: Option<isize>, keepdim: bool) -> PyT
 pub fn exp(input: PyRef<'_, PyTensor>) -> PyTensor {
     PyTensor {
         inner: input.inner.exp(),
+    }
+}
+
+#[pyfunction]
+pub fn pow(input: PyRef<'_, PyTensor>, exponent: i32) -> PyTensor {
+    PyTensor {
+        inner: input.inner.clone().pow(exponent),
     }
 }
 

@@ -22,7 +22,13 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       adding, so a ReLU input used elsewhere too loses that gradient.
 - [x] `SGD::step` ignores `maximize()` and always descends.
 - [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
-- [ ] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
+- [x] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
+- [ ] `F::one_hot`: `num_classes = -1` should infer `max(index) + 1` (now it
+      takes the input's last dim size); reject negative / fractional / too
+      large indices with a clear message (now cast with `as usize`); return a
+      tensor with `requires_grad(false)`.
+- [ ] Move the log-softmax in `CrossEntropyLoss::measure` into
+      `F::log_softmax(x, dim)`.
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
       is `todo!()`.
 - [ ] `Op::Exp` stores its input tensor; backward can use the output

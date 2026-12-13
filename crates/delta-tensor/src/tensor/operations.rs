@@ -51,3 +51,14 @@ pub fn min(tensor: &Tensor, dim: Option<isize>, keepdim: bool) -> Tensor {
 pub fn max(tensor: &Tensor, dim: Option<isize>, keepdim: bool) -> Tensor {
     tensor.max(dim, keepdim)
 }
+
+/// `e^x` for every element. Same as `tensor.exp()`.
+pub fn exp(tensor: &Tensor) -> Tensor {
+    tensor.exp()
+}
+
+/// `x^n` for every element, with an integer exponent `n`. Same as
+/// `tensor.clone().pow(n)` (that method takes the tensor by value).
+pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
+    tensor.clone().pow(n)
+}

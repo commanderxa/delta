@@ -267,3 +267,10 @@ def test_log_exp():
     y = delta.tensor([0.5, -1.0, 2.0])
     assert values(y.exp().log()) == pytest.approx(values(y))
     assert values(delta.exp(y)) == pytest.approx([math.exp(v) for v in values(y)])
+
+
+def test_pow():
+    x = delta.tensor([1.0, -2.0, 3.0])
+    assert values(x.pow(2)) == [1.0, 4.0, 9.0]
+    assert values(x**3) == [1.0, -8.0, 27.0]
+    assert values(delta.pow(x, -1)) == pytest.approx([1.0, -0.5, 1 / 3])

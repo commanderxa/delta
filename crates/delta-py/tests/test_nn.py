@@ -131,3 +131,44 @@ def test_cross_entropy_loss_constructor():
     nn.CrossEntropyLoss(weight=delta.tensor([0.2, 0.3, 0.5]))
     nn.CrossEntropyLoss(reduction=nn.Reduction.SUM)
     nn.CrossEntropyLoss(reduction=None)
+
+
+# ── CrossEntropyLoss ────────────────────────────────────────────────────────
+# logits [[1, 2, 3], [1, 0, -1]], targets: classes [2, 1]
+
+LOGITS = [[1.0, 2.0, 3.0], [1.0, 0.0, -1.0]]
+
+
+def test_cross_entropy_class_indices():
+    loss = nn.CrossEntropyLoss()(delta.tensor(LOGITS), delta.tensor([2.0, 1.0]))
+    assert values(loss) == pytest.approx([0.9076059644443805])
+
+
+def test_cross_entropy_probabilities_and_no_reduction():
+    one_hot = delta.tensor([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
+    loss = nn.CrossEntropyLoss(reduction=None)(delta.tensor(LOGITS), one_hot)
+    assert values(loss) == pytest.approx([0.4076059644443806, 1.4076059644443804])
+
+
+def test_cross_entropy_weighted_mean():
+    # PyTorch divides by the weights of the target classes: sum(l_n) / sum(w[y_n])
+    loss = nn.CrossEntropyLoss(weight=delta.tensor([0.2, 0.3, 0.5]))(
+        delta.tensor(LOGITS), delta.tensor([2.0, 1.0])
+    )
+    assert values(loss) == pytest.approx([0.7826059644443806])
+
+
+def test_cross_entropy_gradient():
+    # d(mean loss)/d(logits) = (softmax - one_hot) / N
+    x = delta.tensor(LOGITS)
+    nn.CrossEntropyLoss()(x, delta.tensor([2.0, 1.0])).backward()
+    assert x.grad == pytest.approx(
+        [0.04501528658519022, 0.12236423552739879, -0.16737952211258916,
+         0.33262047788741095, -0.37763576447260117, 0.04501528658519022]
+    )
+
+
+def test_one_hot():
+    out = F.one_hot(delta.tensor([2.0, 0.0]), 3)
+    assert out.shape == [2, 3]
+    assert values(out) == [0.0, 0.0, 1.0, 1.0, 0.0, 0.0]

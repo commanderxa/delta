@@ -125,6 +125,17 @@ impl PyTensor {
         }
     }
 
+    /// `x ** n` for an integer exponent.
+    fn pow(&self, n: i32) -> Self {
+        Self {
+            inner: self.inner.clone().pow(n),
+        }
+    }
+
+    fn __pow__(&self, n: i32, _modulo: Option<Py<PyAny>>) -> Self {
+        self.pow(n)
+    }
+
     fn exp(&self) -> Self {
         Self {
             inner: self.inner.exp(),

@@ -9,6 +9,7 @@ pub fn register_submodule(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyRes
     functional.add_function(wrap_pyfunction!(relu, &functional)?)?;
     functional.add_function(wrap_pyfunction!(sigmoid, &functional)?)?;
     functional.add_function(wrap_pyfunction!(softmax, &functional)?)?;
+    functional.add_function(wrap_pyfunction!(one_hot, &functional)?)?;
     parent.add_submodule(&functional)?;
     Ok(())
 }
@@ -32,5 +33,14 @@ pub fn sigmoid(x: PyRef<'_, PyTensor>) -> PyResult<PyTensor> {
 pub fn softmax(x: PyRef<'_, PyTensor>, dim: isize) -> PyResult<PyTensor> {
     Ok(PyTensor {
         inner: F::softmax(x.inner.clone(), dim),
+    })
+}
+
+/// `F.one_hot(tensor, num_classes)`: class indices (floats such as `2.0`)
+/// to one-hot rows. Unlike PyTorch, `num_classes` has no default.
+#[pyfunction]
+pub fn one_hot(tensor: PyRef<'_, PyTensor>, num_classes: isize) -> PyResult<PyTensor> {
+    Ok(PyTensor {
+        inner: F::one_hot(&tensor.inner, num_classes),
     })
 }
