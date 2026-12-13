@@ -1,5 +1,7 @@
 """Tensor creation, shape handling and forward values."""
 
+import math
+
 import pytest
 
 import delta
@@ -128,6 +130,19 @@ def test_mean():
     assert t.mean(0, keepdim=True).shape == [1, 3]
 
 
+def test_negative_dim():
+    # like PyTorch: -1 is the last dim, -2 the one before
+    t = delta.tensor(M23)
+    assert values(t.sum(-1)) == [6.0, 15.0]
+    assert values(t.sum(-2)) == [5.0, 7.0, 9.0]
+    assert values(t.mean(dim=-1)) == [2.0, 5.0]
+    assert t.sum(-1, keepdim=True).shape == [2, 1]
+    assert values(delta.sum(t, -1, False)) == [6.0, 15.0]
+    assert delta.cat([t, t], -1).shape == [2, 6]
+    with pytest.raises(BaseException, match="out of range"):
+        t.sum(-3)
+
+
 # ---- arithmetic -----------------------------------------------------------------
 
 
@@ -225,3 +240,30 @@ def test_scalar_broadcast_backward():
     ((s + v) * 2.0).sum().backward()
     assert s.grad == [4.0]
     assert v.grad == [2.0, 2.0]
+
+
+MINMAX = [[3.0, -1.0, 4.0], [1.0, 5.0, -9.0]]
+
+
+def test_min_max():
+    t = delta.tensor(MINMAX)
+    # whole tensor: a 0-D result, like torch.max(t)
+    assert t.max().shape == []
+    assert values(t.max()) == [5.0]
+    assert values(t.min()) == [-9.0]
+    assert values(t.max(0)) == [3.0, 5.0, 4.0]
+    assert values(t.min(dim=-1)) == [-1.0, -9.0]
+    assert t.max(1, keepdim=True).shape == [2, 1]
+    assert values(delta.max(t, 1)) == [4.0, 5.0]
+    assert values(delta.min(t)) == [-9.0]
+
+
+def test_log_exp():
+    x = delta.tensor([1.0, math.e])
+    assert values(x.log()) == pytest.approx([0.0, 1.0])
+    assert values(delta.log(x)) == pytest.approx([0.0, 1.0])
+    assert values(delta.tensor([1.0, 8.0]).log2()) == [0.0, 3.0]
+    assert values(delta.tensor([1.0, 1000.0]).log10()) == [0.0, 3.0]
+    y = delta.tensor([0.5, -1.0, 2.0])
+    assert values(y.exp().log()) == pytest.approx(values(y))
+    assert values(delta.exp(y)) == pytest.approx([math.exp(v) for v in values(y)])

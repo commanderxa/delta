@@ -5,7 +5,11 @@
 //! element. The fixed weights `w` make the upstream gradient non-uniform, so a
 //! backward rule that ignores its incoming gradient cannot pass by accident.
 
-use delta_nn::{MSELoss, functional as F};
+use delta_nn::{
+    MSELoss,
+    criterions::{CrossEntropyLoss, Reduction},
+    functional as F,
+};
 use delta_tensor::{Tensor, linalg, tensor};
 
 const EPS: f64 = 1e-6;
@@ -40,7 +44,11 @@ fn gradcheck(f: impl Fn(&[Tensor]) -> Tensor, inputs: &[(Vec<f64>, Vec<usize>)])
     eval(&f, &xs).backward();
     // ops must never modify their inputs (forward or backward)
     for (i, (x, (data, _))) in xs.iter().zip(inputs).enumerate() {
-        assert_eq!(&x.to_vec(), data, "input {i} was modified by `f` or backward");
+        assert_eq!(
+            &x.to_vec(),
+            data,
+            "input {i} was modified by `f` or backward"
+        );
     }
     let analytic: Vec<Vec<f64>> = xs
         .iter()
@@ -137,6 +145,38 @@ fn exp() {
 }
 
 #[test]
+fn log() {
+    gradcheck(|x| x[0].log(), &[input(&[0.5, 1., 2.5], &[3])]);
+}
+
+#[test]
+fn log2() {
+    gradcheck(|x| x[0].log2(), &[input(&[0.5, 1., 2.5], &[3])]);
+}
+
+#[test]
+fn log10() {
+    gradcheck(|x| x[0].log10(), &[input(&[0.5, 1., 2.5], &[3])]);
+}
+
+#[test]
+fn log_of_product() {
+    // log(a * b): the gradient flows through log into both factors
+    gradcheck(
+        |x| (x[0].clone() * x[1].clone()).log(),
+        &[input(&[0.5, 1.5, 2.], &[3]), input(&[2., 0.7, 1.2], &[3])],
+    );
+}
+
+#[test]
+fn log_of_transpose() {
+    gradcheck(
+        |x| x[0].t().log(),
+        &[input(&[0.5, 1., 1.5, 2., 2.5, 3.], &[2, 3])],
+    );
+}
+
+#[test]
 fn neg() {
     gradcheck(|x| -x[0].clone(), &[input(&[1., -2., 3.], &[3])]);
 }
@@ -220,6 +260,75 @@ fn sum_all() {
     gradcheck(
         |x| x[0].sum(None, false),
         &[input(&[1., 2., 3., 4., 5., 6.], &[2, 3])],
+    );
+}
+
+// min / max: inputs have no ties, so the function is smooth around them
+
+#[test]
+fn max_all() {
+    gradcheck(
+        |x| x[0].max(None, false),
+        &[input(&[1., 3.5, -2., 2.], &[2, 2])],
+    );
+}
+
+#[test]
+fn min_all() {
+    gradcheck(
+        |x| x[0].min(None, false),
+        &[input(&[1., 3.5, -2., 2.], &[2, 2])],
+    );
+}
+
+#[test]
+fn max_dim0() {
+    gradcheck(
+        |x| x[0].max(Some(0), false),
+        &[input(&[3., -1., 4., 1., 5., -9.], &[2, 3])],
+    );
+}
+
+#[test]
+fn min_neg_dim_keepdim() {
+    gradcheck(
+        |x| x[0].min(Some(-1), true),
+        &[input(&[3., -1., 4., 1., 5., -9.], &[2, 3])],
+    );
+}
+
+#[test]
+fn max_middle_dim_3d() {
+    gradcheck(
+        |x| x[0].max(Some(1), false),
+        &[input(&[5., 2., 7., 1., 3., 8., 4., 6.], &[2, 2, 2])],
+    );
+}
+
+#[test]
+fn max_of_product() {
+    gradcheck(
+        |x| (x[0].clone() * x[1].clone()).max(Some(1), false),
+        &[
+            input(&[1., 2., 3., 4.], &[2, 2]),
+            input(&[0.5, -1., 2., 0.3], &[2, 2]),
+        ],
+    );
+}
+
+#[test]
+fn sum_neg_dim() {
+    gradcheck(
+        |x| x[0].sum(Some(-1), false),
+        &[input(&[1., 2., 3., 4., 5., 6., 7., 8.], &[2, 2, 2])],
+    );
+}
+
+#[test]
+fn mean_neg_dim_keepdim() {
+    gradcheck(
+        |x| x[0].mean(Some(-2), true),
+        &[input(&[1., 2., 3., 4., 5., 6., 7., 8.], &[2, 2, 2])],
     );
 }
 
@@ -406,5 +515,49 @@ fn transpose_matmul() {
     gradcheck(
         |x| linalg::matmul(x[0].t(), x[0].clone()),
         &[input(&M23, &[2, 3])],
+    );
+}
+
+// ── cross entropy (gradient w.r.t. the logits; targets are constants) ────
+
+#[test]
+fn cross_entropy_class_indices() {
+    gradcheck(
+        |x| CrossEntropyLoss::new(None, None).measure(x[0].clone(), tensor(&[2., 0., 1.], &[3])),
+        &[input(&[1., 2., 3., 1., 0., -1., 0.5, -0.5, 0.2], &[3, 3])],
+    );
+}
+
+#[test]
+fn cross_entropy_mean_soft_targets() {
+    let p = [0.1, 0.2, 0.7, 0.5, 0.5, 0.0];
+    gradcheck(
+        |x| CrossEntropyLoss::default().measure(x[0].clone(), tensor(&p, &[2, 3])),
+        &[input(&[1., 2., 3., 1., 0., -1.], &[2, 3])],
+    );
+}
+
+#[test]
+fn cross_entropy_weighted_mean() {
+    gradcheck(
+        |x| {
+            let w = tensor(&[0.2, 0.3, 0.5], &[3]);
+            CrossEntropyLoss::new(Some(Reduction::MEAN), Some(w))
+                .measure(x[0].clone(), tensor(&[2., 1.], &[2]))
+        },
+        &[input(&[1., 2., 3., 1., 0., -1.], &[2, 3])],
+    );
+}
+
+#[test]
+fn cross_entropy_after_linear_layer() {
+    // logits = x @ W: the gradient reaches W through the loss
+    gradcheck(
+        |x| {
+            let inp = tensor(&[1., -1., 0.5, 2.], &[2, 2]);
+            let logits = linalg::matmul(inp, x[0].clone());
+            CrossEntropyLoss::default().measure(logits, tensor(&[0., 2.], &[2]))
+        },
+        &[input(&[0.1, -0.2, 0.3, 0.4, 0.5, -0.6], &[2, 3])],
     );
 }

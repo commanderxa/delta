@@ -17,6 +17,14 @@ pub enum Op {
         keepdim: bool,
         count: usize,
     },
+    Min {
+        dim: Option<usize>,
+        keepdim: bool,
+    },
+    Max {
+        dim: Option<usize>,
+        keepdim: bool,
+    },
     Pow(i32),
     Exp(Tensor),
     Log(f64),
@@ -52,6 +60,8 @@ impl std::fmt::Display for Op {
                 keepdim: _,
                 count: _,
             } => write!(f, "Mean"),
+            Op::Min { dim: _, keepdim: _ } => write!(f, "Min"),
+            Op::Max { dim: _, keepdim: _ } => write!(f, "Max"),
             Op::Pow(n) => write!(f, "Pow({n})"),
             Op::Exp(_) => write!(f, "Exp"),
             Op::Log(base) => write!(f, "Log({base})"),

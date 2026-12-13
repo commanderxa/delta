@@ -123,6 +123,35 @@ impl Backward for Op {
                 prev.add_to_grad(back);
             }
 
+            Op::Min { dim, .. } | Op::Max { dim, .. } => {
+                let t = tensor.inner.borrow();
+                let x = t.prev[0].to_vec();
+                let out = t.values(); // one extremum per slice
+                let grad = grad_values(&t); // one gradient per slice
+                let in_shape = t.prev[0].shape();
+                // dim = None: the whole tensor is one slice
+                let (outer, reduce, inner) = match dim {
+                    None => (1, x.len(), 1),
+                    Some(d) => (
+                        in_shape[..*d].iter().product(),
+                        in_shape[*d],
+                        in_shape[d + 1..].iter().product(),
+                    ),
+                };
+                let mut dx = vec![0.0; x.len()];
+                for o in 0..outer {
+                    for i in 0..inner {
+                        let (m, g) = (out[o * inner + i], grad[o * inner + i]);
+                        let idx = |r: usize| (o * reduce + r) * inner + i;
+                        let ties = (0..reduce).filter(|&r| x[idx(r)] == m).count() as f64;
+                        for r in (0..reduce).filter(|&r| x[idx(r)] == m) {
+                            dx[idx(r)] = g / ties;
+                        }
+                    }
+                }
+                t.prev[0].add_to_grad(dx);
+            }
+
             // Power backward
             // d(x^n)/dx * grad = n * x^(n-1) * grad
             Op::Pow(n) => {
@@ -324,7 +353,7 @@ fn sum_to_shape(grad: Vec<f64>, from: &[usize], to: &[usize]) -> Vec<f64> {
     // 2. dimensions that were 1 in the input and got stretched: [3, 2] -> [1, 2]
     for (d, &size) in to.iter().enumerate() {
         if size == 1 && g.shape()[d] > 1 {
-            g = g.sum(Some(d), true);
+            g = g.sum(Some(d as isize), true);
         }
     }
     debug_assert_eq!(g.shape(), to, "sum_to_shape: ended with the wrong shape");

@@ -45,6 +45,10 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `[lints] workspace = true` (`delta-nn`, `delta-macros`, `delta-py`),
       unused deps (`float8`, `half`, `num-traits`, `cudarc`, `pyo3` entry).
 - [ ] Mark or fix `gradcheck::cat` until `cat` is differentiable.
+- [ ] `min` / `max` with a `dim` return only the values. PyTorch's
+      `torch.max(x, dim)` returns `(values, indices)` (and has `argmax` /
+      `argmin`); add the indices once there are integer tensors (`i64`, see
+      the dtype roadmap). Python's `Tensor.max(dim)` then returns a tuple.
 
 ## Python bindings
 

@@ -1,4 +1,4 @@
-use delta_tensor::{Tensor, op::Op, tensor::impl_::TensorImpl};
+use delta_tensor::{Tensor, normalize_dim, op::Op, tensor::impl_::TensorImpl};
 
 pub fn relu(x: Tensor) -> Tensor {
     let mut data = x.to_vec();
@@ -17,15 +17,9 @@ pub fn sigmoid(x: Tensor) -> Tensor {
 }
 
 pub fn softmax(x: Tensor, dim: isize) -> Tensor {
-    assert!(dim >= -1, "cat: `dim` cannot be negative integer");
-
     let shape = x.shape();
-
-    let dim: usize = if dim == -1 {
-        shape.len() - 1
-    } else {
-        dim as usize
-    };
+    // a negative `dim` counts from the end: -1 is the last dimension
+    let dim = normalize_dim(dim, shape.len());
 
     let mut shape2 = shape.clone();
     assert_eq!(

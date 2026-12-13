@@ -6,13 +6,17 @@ use crate::tensor::PyTensor;
 pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     parent.add_function(wrap_pyfunction!(sum, parent)?)?;
     parent.add_function(wrap_pyfunction!(mean, parent)?)?;
+    parent.add_function(wrap_pyfunction!(min, parent)?)?;
+    parent.add_function(wrap_pyfunction!(max, parent)?)?;
+    parent.add_function(wrap_pyfunction!(exp, parent)?)?;
+    parent.add_function(wrap_pyfunction!(log, parent)?)?;
     parent.add_function(wrap_pyfunction!(cat, parent)?)?;
     Ok(())
 }
 
 #[pyfunction]
 #[pyo3(signature = (input, dim=None, keepdim=false))]
-pub fn sum(input: PyRef<'_, PyTensor>, dim: Option<usize>, keepdim: bool) -> PyTensor {
+pub fn sum(input: PyRef<'_, PyTensor>, dim: Option<isize>, keepdim: bool) -> PyTensor {
     PyTensor {
         inner: input.inner.sum(dim, keepdim),
     }
@@ -20,9 +24,39 @@ pub fn sum(input: PyRef<'_, PyTensor>, dim: Option<usize>, keepdim: bool) -> PyT
 
 #[pyfunction]
 #[pyo3(signature = (input, dim=None, keepdim=false))]
-pub fn mean(input: PyRef<'_, PyTensor>, dim: Option<usize>, keepdim: bool) -> PyTensor {
+pub fn mean(input: PyRef<'_, PyTensor>, dim: Option<isize>, keepdim: bool) -> PyTensor {
     PyTensor {
         inner: input.inner.mean(dim, keepdim),
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (input, dim=None, keepdim=false))]
+pub fn min(input: PyRef<'_, PyTensor>, dim: Option<isize>, keepdim: bool) -> PyTensor {
+    PyTensor {
+        inner: input.inner.min(dim, keepdim),
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (input, dim=None, keepdim=false))]
+pub fn max(input: PyRef<'_, PyTensor>, dim: Option<isize>, keepdim: bool) -> PyTensor {
+    PyTensor {
+        inner: input.inner.max(dim, keepdim),
+    }
+}
+
+#[pyfunction]
+pub fn exp(input: PyRef<'_, PyTensor>) -> PyTensor {
+    PyTensor {
+        inner: input.inner.exp(),
+    }
+}
+
+#[pyfunction]
+pub fn log(input: PyRef<'_, PyTensor>) -> PyTensor {
+    PyTensor {
+        inner: input.inner.log(),
     }
 }
 

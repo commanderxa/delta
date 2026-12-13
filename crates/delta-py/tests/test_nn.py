@@ -116,3 +116,18 @@ def test_from_delta_import_nn():
     # in a fresh interpreter: here `delta.nn` is already imported correctly
     code = "from delta import nn, optim; assert nn.Linear and nn.Module and optim.SGD"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_loss_keyword_arguments():
+    # PyTorch names: loss(input, target)
+    a = delta.tensor([1.0, 2.0, 3.0])
+    b = delta.tensor([1.0, 0.0, 0.0])
+    assert values(nn.MSELoss()(input=a, target=b)) == pytest.approx([13 / 3])
+    assert values(nn.MSELoss().measure(target=b, input=a)) == pytest.approx([13 / 3])
+
+
+def test_cross_entropy_loss_constructor():
+    assert repr(nn.CrossEntropyLoss()) == "CrossEntropyLoss()"
+    nn.CrossEntropyLoss(weight=delta.tensor([0.2, 0.3, 0.5]))
+    nn.CrossEntropyLoss(reduction=nn.Reduction.SUM)
+    nn.CrossEntropyLoss(reduction=None)
