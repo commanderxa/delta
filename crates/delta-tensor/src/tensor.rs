@@ -154,7 +154,15 @@ impl Tensor {
             dim,
             keepdim,
             f64::INFINITY,
-            |a, b| if a.is_nan() { a } else if b.is_nan() || b < a { b } else { a },
+            |a, b| {
+                if a.is_nan() {
+                    a
+                } else if b.is_nan() || b < a {
+                    b
+                } else {
+                    a
+                }
+            },
             |dim, keepdim| Op::Min { dim, keepdim },
         )
     }
@@ -165,7 +173,15 @@ impl Tensor {
             dim,
             keepdim,
             f64::NEG_INFINITY,
-            |a, b| if a.is_nan() { a } else if b.is_nan() || b > a { b } else { a },
+            |a, b| {
+                if a.is_nan() {
+                    a
+                } else if b.is_nan() || b > a {
+                    b
+                } else {
+                    a
+                }
+            },
             |dim, keepdim| Op::Max { dim, keepdim },
         )
     }
@@ -818,7 +834,7 @@ impl Neg for Tensor {
 }
 
 macro_rules! impl_scalar_op {
-    ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) =>  {
+    ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) => {
 
         impl $atrait<Tensor> for Tensor {
             fn $amethod(&mut self, rhs: Tensor) {
