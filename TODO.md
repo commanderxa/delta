@@ -41,8 +41,8 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [ ] Move the forward code of `relu` / `sigmoid` / `softmax` into
       `delta-tensor` (`Tensor::relu`, ...); keep `nn::functional` as thin
       wrappers. Then `TensorData` and `Tensor::new` can be `pub(crate)` again.
-- [ ] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
-      works for users depending only on `delta`.
+- [x] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
+      works for users depending only on `delta`. (Moved to `src/macros.rs`.)
 - [ ] `delta-tensor` contains `data` (marked TODO): move to `delta-data`.
 - [ ] Move root `examples/` into `crates/delta/examples/` (currently not built).
 - [ ] `Linear::forward` cleanup: drop leftover `ones_shape` lines and the extra
@@ -55,6 +55,27 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `torch.max(x, dim)` returns `(values, indices)` (and has `argmax` /
       `argmin`); add the indices once there are integer tensors (`i64`, see
       the dtype roadmap). Python's `Tensor.max(dim)` then returns a tuple.
+- [ ] Replace `IValue` in `Module::forward` (a TorchScript-style "any value":
+      type errors only at runtime, unwrapping boilerplate, `ivalue!`) by
+      splitting the trait (on its own branch, not `dtypes`):
+      - `Module`: what every layer has (`module_name`, `parameters`,
+        `submodules`); what optimizers, `zero_grad` and saving need.
+      - `Forward: Module` with `fn forward(&self, x: &Tensor) -> Tensor`, for
+        tensor-in/tensor-out layers; only these go into `Sequential`
+        (`Box<dyn Forward>`).
+      - Layers with several inputs/outputs (LSTM, attention) implement only
+        `Module` and get a typed inherent `forward`, e.g.
+        `fn forward(&self, x, state: Option<(Tensor, Tensor)>) -> (Tensor, (Tensor, Tensor))`.
+        Putting one in `Sequential` is then a compile error.
+      - Alternative considered: `Forward` with associated `Input`/`Output`
+        types (generic over all layers, but `Sequential` must spell out
+        `dyn Forward<Input = Tensor, Output = Tensor>` and multi-inputs become
+        tuples). candle: `Module` is only `forward(&Tensor)`; Burn: no
+        `forward` in `Module` at all.
+      - `#[derive(Module)]` in `delta-macros` already generates the `Module`
+        half: wire it into `delta-nn` (it is unused today) or drop it.
+      - Migrate `Linear`, `optim_test.rs`, the `delta-macros` doc example;
+        then remove `ivalue.rs` and `ivalue!`.
 
 ## Python bindings
 
@@ -101,6 +122,30 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 3. [ ] `Storage` enum behind `TensorData` (`Cpu(Vec<f64>)`); bring over views
        with offset / `contiguous` from `split`.
 4. [ ] Dtypes: f32 + f64 only (decide enum-per-dtype vs generic `Tensor<T>`).
+       Done on `dtypes`: `DType` enum + `StorageData` (bool, i8..i64, f8,
+       f16, bf16, f32, f64), `Tensor::to` with autograd, `_with(dtype)`
+       constructors, gradients in their tensor's dtype, Python bindings.
+       Left (Stage C/D):
+       - [ ] Ops still compute through the f64 layer and return
+             `default_dtype()`: `from_op(Vec<f64>)` ignores the inputs'
+             dtypes. Port kernels to `promote` -> `to()` -> a generic kernel
+             on `NumElement`/`FloatElement`; start with `add`, then `matmul`.
+       - [ ] `matmul` in particular: `f16 @ f32` returns F64 (PyTorch: F32),
+             `i64 @ i64` returns F64 (PyTorch: I64), and `f32 @ f32` is
+             computed in f64 (0.1·0.1 gives 0.0100000003, f32 math gives
+             0.0100000007), so no speed/memory gain from small dtypes and
+             results differ from PyTorch. `bool @ bool` runs (PyTorch
+             refuses; a `NumElement` bound makes it a compile error).
+             Gradients are already in each input's dtype. Port: promote,
+             cast, generic `matmul_kernel<T: NumElement>`; its backward is
+             two matmuls, so gradient dtypes follow for free.
+       - [ ] `promote` must refuse f8 (`is_storage_only`,
+             `PromoteError::NeedsExplicitCast`); today `i64 + f8 -> f8`.
+       - [ ] f8 casts saturate (1000 -> 448); PyTorch's `.to()` gives NaN.
+             Decide and test.
+       - [ ] `i64` goes through f64: values above 2^53 lose precision.
+       - [ ] Python `to_list()` / `.grad` return floats for int/bool tensors.
+       - [ ] Stage D: switch `default_dtype()` to f32; gradcheck in f64.
 5. [ ] Optional `delta-cuda` crate (raw buffers + kernels only), `Storage::Cuda`
        behind the `cuda` feature, `.to(device)`; gradcheck CUDA against CPU.
 6. [ ] CUDA kernels: cuBLAS matmul (from `split` commit `625e4d1`), elementwise.

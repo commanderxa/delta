@@ -12,7 +12,8 @@ use std::{
     rc::Rc,
 };
 
-use crate::{backward::Backward, normalize_dim, op::Op, tensor};
+use crate::{DType, backward::Backward, normalize_dim, op::Op, tensor};
+use crate::{element::Element, tensor::storage::Storage};
 use impl_::TensorImpl;
 
 type TensorImplRef = Rc<RefCell<TensorImpl>>;
@@ -45,6 +46,14 @@ impl Tensor {
         Self::new(TensorImpl::from_vec(data, shape))
     }
 
+    /// A new leaf tensor from typed `data` (row-major); the dtype comes from
+    /// the element type, e.g. `Vec<f32>` gives `DType::F32`.
+    ///
+    /// Panics if `data.len()` is not the product of `shape`.
+    pub fn from_vec_typed<T: Element>(data: Vec<T>, shape: &[usize]) -> Self {
+        Self::new(TensorImpl::from_storage(Storage::new_typed(data), shape))
+    }
+
     /// Returns the total length of the vector. It obtains the length by taking
     /// the product of the shape of the tensor.
     ///
@@ -58,6 +67,11 @@ impl Tensor {
     /// Returns the data of `Tensor` as it is stored.
     pub fn storage(&self) -> Vec<f64> {
         self.inner.borrow().storage.to_vec()
+    }
+
+    /// The element type of the tensor's storage.
+    pub fn dtype(&self) -> DType {
+        self.inner.borrow().dtype()
     }
 
     /// Fills the given empty tensor with a values with an inputted range. It
@@ -80,6 +94,31 @@ impl Tensor {
     /// Returns the elements of the tensor in logical (row-major) order.
     pub fn to_vec(&self) -> Vec<f64> {
         self.inner.borrow().values()
+    }
+
+    /// Returns the tensor converted to `dtype`, like PyTorch's `.to(dtype)`.
+    ///
+    /// If the tensor already has `dtype`, it is returned as is (the same
+    /// node, no copy). Otherwise the result is a new contiguous tensor
+    /// recording `Op::Cast`, so gradients flow back to `self`. Narrowing
+    /// (e.g. f64 -> f16) rounds to the nearest representable value.
+    pub fn to(&self, dtype: DType) -> Tensor {
+        let from = self.dtype();
+        if from == dtype {
+            return self.clone(); // same node, no copy; PyTorch does this too
+        }
+        let t = self.inner.borrow();
+        // values() reads a view in logical order, so transposed or expanded
+        // tensors are cast as they appear, not as their storage is laid out.
+        // Going through f64 is exact for every float dtype.
+        let storage = Storage::from_f64(t.values(), dtype);
+        let inner = TensorImpl::from_op_storage(
+            storage,
+            &self.shape(),
+            vec![self.clone()],
+            Op::Cast { from: from },
+        );
+        Tensor::new(inner)
     }
 
     /// The value of a one-element tensor, as in PyTorch.
@@ -154,7 +193,15 @@ impl Tensor {
             dim,
             keepdim,
             f64::INFINITY,
-            |a, b| if a.is_nan() { a } else if b.is_nan() || b < a { b } else { a },
+            |a, b| {
+                if a.is_nan() {
+                    a
+                } else if b.is_nan() || b < a {
+                    b
+                } else {
+                    a
+                }
+            },
             |dim, keepdim| Op::Min { dim, keepdim },
         )
     }
@@ -165,7 +212,15 @@ impl Tensor {
             dim,
             keepdim,
             f64::NEG_INFINITY,
-            |a, b| if a.is_nan() { a } else if b.is_nan() || b > a { b } else { a },
+            |a, b| {
+                if a.is_nan() {
+                    a
+                } else if b.is_nan() || b > a {
+                    b
+                } else {
+                    a
+                }
+            },
             |dim, keepdim| Op::Max { dim, keepdim },
         )
     }
@@ -818,7 +873,7 @@ impl Neg for Tensor {
 }
 
 macro_rules! impl_scalar_op {
-    ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) =>  {
+    ($trait:ident, $method:ident, $atrait:ident, $amethod:ident, $op:tt, $($t:ty),+) => {
 
         impl $atrait<Tensor> for Tensor {
             fn $amethod(&mut self, rhs: Tensor) {
@@ -867,89 +922,6 @@ impl Display for Tensor {
         let data = self.tensor_to_str(String::new(), 0, 0..shape.iter().product());
         write!(f, "Tensor({data})")
     }
-}
-
-// MACROS
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __tensor_shape {
-    ( [ $( $elem:tt ),* $(,)? ] ) => {{
-        let mut shape = vec![0usize];
-        $(
-            let child = $crate::__tensor_shape!($elem);
-            if shape.len() == 1 {
-                shape.extend_from_slice(&child);
-            } else {
-                assert_eq!(
-                    &shape[1..],
-                    child.as_slice(),
-                    "tensor! rows must have consistent inner shapes"
-                );
-            }
-            shape[0] += 1;
-        )*
-        shape
-    }};
-    ( & [ $( $elem:tt ),* $(,)? ] ) => {
-        $crate::__tensor_shape!([ $( $elem ),* ])
-    };
-    ( $scalar:expr ) => {
-        Vec::<usize>::new()
-    };
-}
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __tensor_flatten {
-    ( $out:ident ; [ $( $elem:tt ),* $(,)? ] ) => {{
-        $(
-            $crate::__tensor_flatten!($out ; $elem);
-        )*
-    }};
-    ( $out:ident ; & [ $( $elem:tt ),* $(,)? ] ) => {{
-        $(
-            $crate::__tensor_flatten!($out ; $elem);
-        )*
-    }};
-    ( $out:ident ; $scalar:expr ) => {{
-        $out.push(($scalar) as f64);
-    }};
-}
-
-#[macro_export]
-macro_rules! tensor {
-    ($data:tt) => {{
-        let shape = $crate::__tensor_shape!($data);
-        let mut flat = Vec::new();
-        $crate::__tensor_flatten!(flat; $data);
-        $crate::tensor(&flat, &shape)
-    }};
-}
-
-#[macro_export]
-macro_rules! randn {
-    ($($element:expr),+) => {{
-        use rand::Rng;
-        // get shape
-        let mut shape = Vec::new();
-        // fill the shape
-        $(shape.push($element);)*;
-        // pass the shape to the `randn` method
-        $crate::randn(&shape)
-    }};
-    ($($element:expr,)*) => {{
-        $crate::tensor::randn![$($element),*]
-    }};
-}
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! count_shape {
-    (@COUNT; $($element:expr),*) => {
-        <[()]>::len(&[$($crate::count_shape![@SUBST; $element]),*])
-    };
-    (@SUBST; $_element:expr) => { () };
 }
 
 fn build_topo(node: &Tensor, visited: &mut HashSet<usize>, order: &mut Vec<Tensor>) {

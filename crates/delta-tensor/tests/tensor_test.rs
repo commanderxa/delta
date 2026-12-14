@@ -188,6 +188,20 @@ mod tests {
     }
 
     #[test]
+    fn randn_macro_trailing_comma() {
+        let a = randn![2, 3,];
+        assert_eq!(a.shape(), vec![2, 3]);
+        assert!(a.to_vec().iter().all(|v| (0.0..1.0).contains(v)));
+    }
+
+    #[test]
+    fn tensor_macro_infers_shape() {
+        let a = delta_tensor::tensor!([[1., 2., 3.], [4., 5., 6.]]);
+        assert_eq!(a.shape(), vec![2, 3]);
+        assert_eq!(a.to_vec(), vec![1., 2., 3., 4., 5., 6.]);
+    }
+
+    #[test]
     fn stride() {
         let a = delta_tensor::ones(&[1, 1, 3, 1, 3, 3]);
         assert_eq!(a.stride(), vec![27, 27, 9, 9, 3, 1]);

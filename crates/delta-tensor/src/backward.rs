@@ -325,6 +325,13 @@ impl Backward for Op {
                     p.add_to_grad(g);
                 }
             }
+
+            // A cast does not change values, so its derivative is 1: the
+            // gradient passes through unchanged.
+            Op::Cast { from: _ } => {
+                let t = tensor.inner.borrow();
+                t.prev[0].add_to_grad(grad_values(&t));
+            }
         }
     }
 }

@@ -4,6 +4,8 @@ use pyo3::types::{PyList, PyTuple};
 
 use delta::Tensor;
 
+use crate::dtype::PyDType;
+
 pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     parent.add_class::<PyTensor>()?;
     Ok(())
@@ -46,6 +48,19 @@ impl PyTensor {
 
     fn to_list(&self) -> Vec<f64> {
         self.inner.to_vec()
+    }
+
+    #[getter]
+    fn dtype(&self) -> PyDType {
+        PyDType(self.inner.dtype())
+    }
+
+    /// The tensor converted to `dtype`; the tensor itself if it already has
+    /// it. Gradients flow back through the conversion.
+    fn to(&self, dtype: PyDType) -> Self {
+        Self {
+            inner: self.inner.to(dtype.0),
+        }
     }
 
     #[getter]

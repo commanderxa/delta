@@ -1,4 +1,4 @@
-use crate::{Tensor, op::Op, tensor::storage::Storage};
+use crate::{DType, Tensor, default_dtype, op::Op, tensor::storage::Storage};
 
 #[derive(Debug)]
 /// # TensorImpl
@@ -37,16 +37,22 @@ impl TensorImpl {
         if set_to_none {
             self.grad = None;
         } else if self.grad.is_some() {
-            self.grad = Some(Self::grad_tensor(vec![0.0; self.numel()], &self.shape));
+            self.grad = Some(Self::grad_tensor(
+                vec![0.0; self.numel()],
+                &self.shape,
+                self.dtype(),
+            ));
         }
     }
 
     /// A tensor to hold a gradient: a leaf that does not require a gradient
     /// itself, so it never gets a gradient or records a graph of its own.
-    fn grad_tensor(data: Vec<f64>, shape: &[usize]) -> Tensor {
+    /// It is stored as `dtype`, which callers set to the owning tensor's
+    /// dtype, so that `x.grad().dtype() == x.dtype()` as in PyTorch.
+    fn grad_tensor(data: Vec<f64>, shape: &[usize], dtype: DType) -> Tensor {
         Tensor::new(Self {
             requires_grad: false,
-            ..Self::from_vec(data, shape)
+            ..Self::from_vec_dtype(data, shape, dtype)
         })
     }
 
@@ -59,18 +65,24 @@ impl TensorImpl {
         self.grad = Some(grad);
     }
 
-    /// Creates a new contiguous leaf from `data` in row-major order.
+    /// Creates a contiguous leaf from f64 `data`, stored as `dtype`.
+    pub fn from_vec_dtype(data: Vec<f64>, shape: &[usize], dtype: DType) -> Self {
+        Self::from_storage(Storage::from_f64(data, dtype), shape)
+    }
+
+    /// Creates a contiguous leaf around existing storage. The tensor takes
+    /// the storage's dtype.
     ///
-    /// Panics if `data.len()` is not the product of `shape`.
-    pub fn from_vec(data: Vec<f64>, shape: &[usize]) -> Self {
-        let n = data.len();
+    /// Panics if `storage.len()` is not the product of `shape`.
+    pub fn from_storage(storage: Storage, shape: &[usize]) -> Self {
+        let n = storage.len();
         assert_eq!(
             n,
             shape.iter().product::<usize>(),
             "from_vec: {n} values do not fit shape {shape:?}"
         );
         Self {
-            storage: Storage::new(data),
+            storage: storage,
             shape: shape.to_vec(),
             stride: TensorImpl::contiguous_stride(shape),
             offset: 0,
@@ -81,24 +93,39 @@ impl TensorImpl {
         }
     }
 
-    /// Creates a new instance of the TensorImpl produced by any `Op`.
+    /// Creates a new contiguous leaf from `data` in row-major order, stored
+    /// as `default_dtype()`.
+    ///
+    /// Panics if `data.len()` is not the product of `shape`.
+    pub fn from_vec(data: Vec<f64>, shape: &[usize]) -> Self {
+        Self::from_vec_dtype(data, shape, default_dtype())
+    }
+
+    /// Creates the result of an `Op` around existing storage, keeping the
+    /// storage's dtype.
     ///
     /// The result requires a gradient if any input does. Only then does it
     /// record `prev` and `op`: with no input to send gradients to, there is
     /// no graph to keep.
-    pub fn from_op(data: Vec<f64>, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
+    pub fn from_op_storage(storage: Storage, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
         let requires_grad = prev.iter().any(|t| t.inner.borrow().requires_grad);
         if !requires_grad {
             return Self {
                 requires_grad: false,
-                ..Self::from_vec(data, shape)
+                ..Self::from_storage(storage, shape)
             };
         }
         Self {
             prev,
             op: Some(op),
-            ..Self::from_vec(data, shape)
+            ..Self::from_storage(storage, shape)
         }
+    }
+
+    /// Creates the result of an `Op` from f64 values, stored as
+    /// `default_dtype()`. See `from_op_storage`.
+    pub fn from_op(data: Vec<f64>, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
+        Self::from_op_storage(Storage::from_f64(data, default_dtype()), shape, prev, op)
     }
 
     /// A view of `src`: a new node that shares `src`'s storage but reads it
@@ -202,6 +229,9 @@ impl TensorImpl {
     /// into a new tensor, so a gradient tensor is never modified in place
     /// (another node may hold the same one). Does nothing if the tensor
     /// does not require a gradient.
+    ///
+    /// The sum is computed in f64 and then stored in this tensor's dtype, so
+    /// for a narrow dtype (f16, bf16) each accumulation rounds, like PyTorch.
     pub fn add_to_grad(&mut self, g: Vec<f64>) {
         if !self.requires_grad {
             return;
@@ -215,6 +245,11 @@ impl TensorImpl {
             None => g,
             Some(acc) => acc.to_vec().iter().zip(&g).map(|(a, b)| a + b).collect(),
         };
-        self.grad = Some(Self::grad_tensor(sum, &self.shape));
+        self.grad = Some(Self::grad_tensor(sum, &self.shape, self.dtype()));
+    }
+
+    /// The element type of the underlying storage.
+    pub fn dtype(&self) -> DType {
+        self.storage.dtype()
     }
 }
