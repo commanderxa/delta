@@ -41,8 +41,8 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [ ] Move the forward code of `relu` / `sigmoid` / `softmax` into
       `delta-tensor` (`Tensor::relu`, ...); keep `nn::functional` as thin
       wrappers. Then `TensorData` and `Tensor::new` can be `pub(crate)` again.
-- [ ] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
-      works for users depending only on `delta`.
+- [x] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
+      works for users depending only on `delta`. (Moved to `src/macros.rs`.)
 - [ ] `delta-tensor` contains `data` (marked TODO): move to `delta-data`.
 - [ ] Move root `examples/` into `crates/delta/examples/` (currently not built).
 - [ ] `Linear::forward` cleanup: drop leftover `ones_shape` lines and the extra
@@ -55,6 +55,27 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `torch.max(x, dim)` returns `(values, indices)` (and has `argmax` /
       `argmin`); add the indices once there are integer tensors (`i64`, see
       the dtype roadmap). Python's `Tensor.max(dim)` then returns a tuple.
+- [ ] Replace `IValue` in `Module::forward` (a TorchScript-style "any value":
+      type errors only at runtime, unwrapping boilerplate, `ivalue!`) by
+      splitting the trait (on its own branch, not `dtypes`):
+      - `Module`: what every layer has (`module_name`, `parameters`,
+        `submodules`); what optimizers, `zero_grad` and saving need.
+      - `Forward: Module` with `fn forward(&self, x: &Tensor) -> Tensor`, for
+        tensor-in/tensor-out layers; only these go into `Sequential`
+        (`Box<dyn Forward>`).
+      - Layers with several inputs/outputs (LSTM, attention) implement only
+        `Module` and get a typed inherent `forward`, e.g.
+        `fn forward(&self, x, state: Option<(Tensor, Tensor)>) -> (Tensor, (Tensor, Tensor))`.
+        Putting one in `Sequential` is then a compile error.
+      - Alternative considered: `Forward` with associated `Input`/`Output`
+        types (generic over all layers, but `Sequential` must spell out
+        `dyn Forward<Input = Tensor, Output = Tensor>` and multi-inputs become
+        tuples). candle: `Module` is only `forward(&Tensor)`; Burn: no
+        `forward` in `Module` at all.
+      - `#[derive(Module)]` in `delta-macros` already generates the `Module`
+        half: wire it into `delta-nn` (it is unused today) or drop it.
+      - Migrate `Linear`, `optim_test.rs`, the `delta-macros` doc example;
+        then remove `ivalue.rs` and `ivalue!`.
 
 ## Python bindings
 

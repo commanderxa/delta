@@ -6,6 +6,7 @@ import delta
 from conftest import values
 
 FLOATS = [delta.float8_e4m3fn, delta.float16, delta.bfloat16, delta.float32, delta.float64]
+INTS = [delta.int8, delta.int16, delta.int32, delta.int64]
 
 
 # ---- the dtype objects ------------------------------------------------------
@@ -107,3 +108,43 @@ def test_grad_is_rounded_to_the_tensor_dtype():
     g = x.grad[0]
     assert g != 1.0 / 3.0
     assert g == pytest.approx(1.0 / 3.0, abs=1e-3)
+
+
+# ---- integer and bool dtypes ------------------------------------------------
+
+
+def test_int_and_bool_constants():
+    assert repr(delta.int64) == "delta.int64"
+    assert repr(delta.bool) == "delta.bool"
+    assert [d.itemsize for d in INTS] == [1, 2, 4, 8]
+    assert delta.bool.itemsize == 1
+    assert not any(d.is_floating_point for d in INTS + [delta.bool])
+
+
+def test_int_aliases():
+    assert delta.short == delta.int16
+    assert delta.int == delta.int32
+    assert delta.long == delta.int64
+
+
+@pytest.mark.parametrize("dt", INTS + [delta.bool])
+def test_constructors_take_int_and_bool_dtypes(dt):
+    assert delta.zeros([2], dtype=dt).dtype == dt
+    assert delta.ones([2], dtype=dt).dtype == dt
+    assert delta.tensor([1, 0], dtype=dt).dtype == dt
+
+
+def test_to_int_truncates_and_saturates():
+    x = delta.tensor([1.7, -1.7, 1000.0, float("nan")])
+    assert values(x.to(delta.int8)) == [1.0, -1.0, 127.0, 0.0]
+
+
+def test_to_bool_is_nonzero():
+    x = delta.tensor([0.0, 2.0, -0.5, float("nan")])
+    assert values(x.to(delta.bool)) == [0.0, 1.0, 1.0, 1.0]
+
+
+def test_arange_int64():
+    t = delta.arange(0.0, 4.0, 1.0, dtype=delta.long)
+    assert t.dtype == delta.int64
+    assert values(t) == [0.0, 1.0, 2.0, 3.0]

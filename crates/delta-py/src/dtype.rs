@@ -9,9 +9,16 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
         parent.add(d.name(), PyDType(d))?;
     }
     // PyTorch's aliases
-    parent.add("half", PyDType(DType::F16))?;
-    parent.add("float", PyDType(DType::F32))?;
-    parent.add("double", PyDType(DType::F64))?;
+    for (alias, d) in [
+        ("short", DType::I16),
+        ("int", DType::I32),
+        ("long", DType::I64),
+        ("half", DType::F16),
+        ("float", DType::F32),
+        ("double", DType::F64),
+    ] {
+        parent.add(alias, PyDType(d))?;
+    }
     parent.add(
         "get_default_dtype",
         wrap_pyfunction!(get_default_dtype, parent)?,
@@ -20,7 +27,18 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
 }
 
 /// Every dtype, in the order of `DType`.
-const ALL: [DType; 5] = [DType::F8E4M3, DType::F16, DType::BF16, DType::F32, DType::F64];
+const ALL: [DType; 10] = [
+    DType::Bool,
+    DType::I8,
+    DType::I16,
+    DType::I32,
+    DType::I64,
+    DType::F8E4M3,
+    DType::F16,
+    DType::BF16,
+    DType::F32,
+    DType::F64,
+];
 
 /// A tensor's element type: `delta.float32`, `delta.bfloat16`, ...
 ///
