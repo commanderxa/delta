@@ -7,7 +7,6 @@ pub mod backward;
 // pub mod cuda;
 // #[macro_use]
 // pub mod device;
-pub mod ivalue;
 pub mod linalg;
 pub mod op;
 pub mod tensor;

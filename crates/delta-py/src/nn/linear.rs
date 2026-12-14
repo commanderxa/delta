@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 
 use crate::{nn::parameter::PyParameter, tensor::PyTensor};
-use delta::nn::Linear;
+use delta::nn::{Forward, Linear};
 
 /// Rust-backed linear layer. Exposed as `delta.nn._Linear` and wrapped by the
 /// Python `delta.nn.Linear` module, which registers its parameters.
@@ -41,7 +41,7 @@ impl PyLinear {
     /// Computes `x @ weight + bias`.
     fn forward(&self, x: PyRef<'_, PyTensor>) -> PyTensor {
         PyTensor {
-            inner: self.inner.call(x.inner.clone()),
+            inner: self.inner.forward(&x.inner),
         }
     }
 }

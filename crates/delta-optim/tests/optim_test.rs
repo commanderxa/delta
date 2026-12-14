@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
-    use delta_nn::{self as nn, Module, functional as F};
+    use delta_nn::{self as nn, Forward, Module, functional as F};
     use delta_optim::{Optim, SGD};
-    use delta_tensor::{ivalue, ivalue::IValue};
+    use delta_tensor::Tensor;
 
     #[test]
     fn zero_grad() {
@@ -68,8 +66,7 @@ mod tests {
         let x = delta_tensor::randn(&[10, 4]);
         let criterion = nn::MSELoss::default();
 
-        let (args, kwargs) = ivalue![[x.clone()]];
-        let mut out = mlp.forward(args, kwargs).unwrap_tensor();
+        let mut out = mlp.forward(&x);
         out = out.squeeze(&[]);
         let loss = criterion.measure(
             out.clone(),
@@ -101,7 +98,9 @@ mod tests {
         }
     }
 
+    #[derive(Module)]
     struct MLP {
+        #[module]
         linear1: nn::Linear,
     }
 
@@ -113,18 +112,9 @@ mod tests {
         }
     }
 
-    impl nn::Module for MLP {
-        fn module_name(&self) -> String {
-            "MLP".to_owned()
-        }
-
-        fn parameters(&self) -> Vec<nn::Parameter> {
-            self.linear1.parameters()
-        }
-
-        fn forward(&self, args: Vec<IValue>, kwargs: HashMap<String, IValue>) -> IValue {
-            let x = self.linear1.forward(args, kwargs).unwrap_tensor();
-            IValue::Tensor(F::sigmoid(x))
+    impl Forward for MLP {
+        fn forward(&self, x: &Tensor) -> Tensor {
+            F::sigmoid(self.linear1.forward(x))
         }
     }
 }
