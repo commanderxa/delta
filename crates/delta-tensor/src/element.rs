@@ -40,7 +40,7 @@ macro_rules! impl_element {
     };
 }
 
-impl_element!(F8E4M3, F8);
+impl_element!(F8E4M3, F8E4M3);
 impl_element!(f16, F16);
 impl_element!(bf16, BF16);
 impl_element!(f32, F32);

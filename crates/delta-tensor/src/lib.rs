@@ -1,3 +1,7 @@
+// first, so the macros can be used by the modules declared below
+#[macro_use]
+mod macros;
+
 pub mod backward;
 // #[cfg(feature = "cuda")]
 // pub mod cuda;

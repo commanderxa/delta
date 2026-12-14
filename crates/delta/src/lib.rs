@@ -8,6 +8,7 @@ pub use delta_tensor::linalg;
 pub use delta_tensor::Tensor;
 
 // enums
+pub use delta_tensor::dtype::{DType, PromoteError, default_dtype, promote};
 // pub use delta_tensor::Device;
 // pub use delta_tensor::device::{cpu, cuda};
 // pub use delta_tensor::tensor::dtype::{

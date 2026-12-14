@@ -13,7 +13,7 @@ use std::{
 };
 
 use crate::{DType, backward::Backward, normalize_dim, op::Op, tensor};
-use crate::tensor::storage::Storage;
+use crate::{element::Element, tensor::storage::Storage};
 use impl_::TensorImpl;
 
 type TensorImplRef = Rc<RefCell<TensorImpl>>;
@@ -44,6 +44,14 @@ impl Tensor {
     /// A new leaf tensor that takes ownership of `data` (row-major).
     pub fn from_vec(data: Vec<f64>, shape: &[usize]) -> Self {
         Self::new(TensorImpl::from_vec(data, shape))
+    }
+
+    /// A new leaf tensor from typed `data` (row-major); the dtype comes from
+    /// the element type, e.g. `Vec<f32>` gives `DType::F32`.
+    ///
+    /// Panics if `data.len()` is not the product of `shape`.
+    pub fn from_vec_typed<T: Element>(data: Vec<T>, shape: &[usize]) -> Self {
+        Self::new(TensorImpl::from_storage(Storage::new_typed(data), shape))
     }
 
     /// Returns the total length of the vector. It obtains the length by taking
@@ -914,89 +922,6 @@ impl Display for Tensor {
         let data = self.tensor_to_str(String::new(), 0, 0..shape.iter().product());
         write!(f, "Tensor({data})")
     }
-}
-
-// MACROS
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __tensor_shape {
-    ( [ $( $elem:tt ),* $(,)? ] ) => {{
-        let mut shape = vec![0usize];
-        $(
-            let child = $crate::__tensor_shape!($elem);
-            if shape.len() == 1 {
-                shape.extend_from_slice(&child);
-            } else {
-                assert_eq!(
-                    &shape[1..],
-                    child.as_slice(),
-                    "tensor! rows must have consistent inner shapes"
-                );
-            }
-            shape[0] += 1;
-        )*
-        shape
-    }};
-    ( & [ $( $elem:tt ),* $(,)? ] ) => {
-        $crate::__tensor_shape!([ $( $elem ),* ])
-    };
-    ( $scalar:expr ) => {
-        Vec::<usize>::new()
-    };
-}
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __tensor_flatten {
-    ( $out:ident ; [ $( $elem:tt ),* $(,)? ] ) => {{
-        $(
-            $crate::__tensor_flatten!($out ; $elem);
-        )*
-    }};
-    ( $out:ident ; & [ $( $elem:tt ),* $(,)? ] ) => {{
-        $(
-            $crate::__tensor_flatten!($out ; $elem);
-        )*
-    }};
-    ( $out:ident ; $scalar:expr ) => {{
-        $out.push(($scalar) as f64);
-    }};
-}
-
-#[macro_export]
-macro_rules! tensor {
-    ($data:tt) => {{
-        let shape = $crate::__tensor_shape!($data);
-        let mut flat = Vec::new();
-        $crate::__tensor_flatten!(flat; $data);
-        $crate::tensor(&flat, &shape)
-    }};
-}
-
-#[macro_export]
-macro_rules! randn {
-    ($($element:expr),+) => {{
-        use rand::Rng;
-        // get shape
-        let mut shape = Vec::new();
-        // fill the shape
-        $(shape.push($element);)*;
-        // pass the shape to the `randn` method
-        $crate::randn(&shape)
-    }};
-    ($($element:expr,)*) => {{
-        $crate::tensor::randn![$($element),*]
-    }};
-}
-
-#[macro_export]
-#[doc(hidden)]
-macro_rules! count_shape {
-    (@COUNT; $($element:expr),*) => {
-        <[()]>::len(&[$($crate::count_shape![@SUBST; $element]),*])
-    };
-    (@SUBST; $_element:expr) => { () };
 }
 
 fn build_topo(node: &Tensor, visited: &mut HashSet<usize>, order: &mut Vec<Tensor>) {

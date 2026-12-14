@@ -37,16 +37,22 @@ impl TensorImpl {
         if set_to_none {
             self.grad = None;
         } else if self.grad.is_some() {
-            self.grad = Some(Self::grad_tensor(vec![0.0; self.numel()], &self.shape));
+            self.grad = Some(Self::grad_tensor(
+                vec![0.0; self.numel()],
+                &self.shape,
+                self.dtype(),
+            ));
         }
     }
 
     /// A tensor to hold a gradient: a leaf that does not require a gradient
     /// itself, so it never gets a gradient or records a graph of its own.
-    fn grad_tensor(data: Vec<f64>, shape: &[usize]) -> Tensor {
+    /// It is stored as `dtype`, which callers set to the owning tensor's
+    /// dtype, so that `x.grad().dtype() == x.dtype()` as in PyTorch.
+    fn grad_tensor(data: Vec<f64>, shape: &[usize], dtype: DType) -> Tensor {
         Tensor::new(Self {
             requires_grad: false,
-            ..Self::from_vec(data, shape)
+            ..Self::from_vec_dtype(data, shape, dtype)
         })
     }
 
@@ -57,6 +63,11 @@ impl TensorImpl {
 
     pub fn set_grad(&mut self, grad: Tensor) {
         self.grad = Some(grad);
+    }
+
+    /// Creates a contiguous leaf from f64 `data`, stored as `dtype`.
+    pub fn from_vec_dtype(data: Vec<f64>, shape: &[usize], dtype: DType) -> Self {
+        Self::from_storage(Storage::from_f64(data, dtype), shape)
     }
 
     /// Creates a contiguous leaf around existing storage. The tensor takes
@@ -87,7 +98,7 @@ impl TensorImpl {
     ///
     /// Panics if `data.len()` is not the product of `shape`.
     pub fn from_vec(data: Vec<f64>, shape: &[usize]) -> Self {
-        Self::from_storage(Storage::from_f64(data, default_dtype()), shape)
+        Self::from_vec_dtype(data, shape, default_dtype())
     }
 
     /// Creates the result of an `Op` around existing storage, keeping the
@@ -218,6 +229,9 @@ impl TensorImpl {
     /// into a new tensor, so a gradient tensor is never modified in place
     /// (another node may hold the same one). Does nothing if the tensor
     /// does not require a gradient.
+    ///
+    /// The sum is computed in f64 and then stored in this tensor's dtype, so
+    /// for a narrow dtype (f16, bf16) each accumulation rounds, like PyTorch.
     pub fn add_to_grad(&mut self, g: Vec<f64>) {
         if !self.requires_grad {
             return;
@@ -231,7 +245,7 @@ impl TensorImpl {
             None => g,
             Some(acc) => acc.to_vec().iter().zip(&g).map(|(a, b)| a + b).collect(),
         };
-        self.grad = Some(Self::grad_tensor(sum, &self.shape));
+        self.grad = Some(Self::grad_tensor(sum, &self.shape, self.dtype()));
     }
 
     /// The element type of the underlying storage.

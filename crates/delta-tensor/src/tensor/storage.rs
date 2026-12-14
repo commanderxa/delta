@@ -10,7 +10,7 @@ pub struct Storage(Rc<RefCell<StorageData>>);
 
 #[derive(Debug, Clone)]
 pub enum StorageData {
-    F8(Vec<F8E4M3>),
+    F8E4M3(Vec<F8E4M3>),
     F16(Vec<half::f16>),
     BF16(Vec<half::bf16>),
     F32(Vec<f32>),
@@ -20,7 +20,7 @@ pub enum StorageData {
 impl StorageData {
     pub fn dtype(&self) -> DType {
         match self {
-            StorageData::F8(_) => DType::F8,
+            StorageData::F8E4M3(_) => DType::F8E4M3,
             StorageData::F16(_) => DType::F16,
             StorageData::BF16(_) => DType::BF16,
             StorageData::F32(_) => DType::F32,
@@ -38,7 +38,7 @@ fn as_f64<T: AsPrimitive<f64>>(x: T) -> f64 {
 macro_rules! with_data {
     ($data:expr, $v:ident => $body:expr) => {
         match $data {
-            StorageData::F8($v) => $body,
+            StorageData::F8E4M3($v) => $body,
             StorageData::F16($v) => $body,
             StorageData::BF16($v) => $body,
             StorageData::F32($v) => $body,
@@ -89,7 +89,7 @@ impl Storage {
     /// rounding when `dtype` is narrower).
     pub fn from_f64(data: Vec<f64>, dtype: DType) -> Self {
         let d = match dtype {
-            DType::F8 => StorageData::F8(data.iter().map(|x| x.as_()).collect()),
+            DType::F8E4M3 => StorageData::F8E4M3(data.iter().map(|x| x.as_()).collect()),
             DType::F16 => StorageData::F16(data.iter().map(|x| x.as_()).collect()),
             DType::BF16 => StorageData::BF16(data.iter().map(|x| x.as_()).collect()),
             DType::F32 => StorageData::F32(data.iter().map(|x| x.as_()).collect()),

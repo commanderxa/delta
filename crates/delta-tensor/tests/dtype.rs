@@ -28,7 +28,7 @@ fn promote_is_symmetric_and_never_narrows() {
 
 #[test]
 fn dtype_size_in_bytes_and_name() {
-    assert_eq!(DType::F8.size(), 1);
+    assert_eq!(DType::F8E4M3.size(), 1);
     assert_eq!(DType::F16.size(), 2);
     assert_eq!(DType::BF16.size(), 2);
     assert_eq!(DType::F32.size(), 4);
@@ -55,7 +55,7 @@ fn op_results_use_the_default_dtype() {
 #[test]
 fn to_changes_the_dtype() {
     let x = tensor(&[1., 2., 3.], &[3]);
-    for d in [DType::F8, DType::F16, DType::BF16, DType::F32, DType::F64] {
+    for d in [DType::F8E4M3, DType::F16, DType::BF16, DType::F32, DType::F64] {
         assert_eq!(x.to(d).dtype(), d);
     }
 }
