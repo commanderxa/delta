@@ -18,4 +18,9 @@ pub use delta_tensor::dtype::{DType, PromoteError, default_dtype, promote};
 // functions
 // pub use delta_tensor::tensor::dtype::{get_default_dtype, set_default_dtype};
 pub use delta_tensor::tensor::init::*;
+
+// macros: `delta::tensor!` / `delta::randn!`. A `use` brings every item of
+// that name, so this also (re-)exports the functions `tensor` / `randn` and
+// the module `delta::tensor`.
+pub use delta_tensor::{randn, tensor};
 // pub use delta_tensor::tensor::operations::*;

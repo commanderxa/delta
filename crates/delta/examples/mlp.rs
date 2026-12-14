@@ -1,9 +1,6 @@
-use std::collections::HashMap;
-
 use delta::{
-    ivalue,
-    ivalue::IValue,
-    nn::{self, Linear, MSELoss, Module, functional as F},
+    Tensor,
+    nn::{Forward, Linear, MSELoss, Module, functional as F},
     optim::{Optim, SGD},
 };
 
@@ -53,36 +50,36 @@ fn main() {
 
             let x = x.clone().unsqueeze(0);
             let y = y.clone();
-            let (args, kwargs) = ivalue![[x]];
-            let out = mlp.forward(args, kwargs).unwrap_tensor().squeeze(&[0]);
+            let out = mlp.forward(&x).squeeze(&[0]);
             let loss = criterion.measure(out, y);
 
             loss.backward();
             optim.step();
 
-            losses += loss.item()[0];
+            losses += loss.item();
         }
         println!("Epoch: {epoch}/{epochs} | loss: {:.10}", losses);
     }
 
     for (x, y) in test_data.iter().zip(test_targets.clone()) {
         let x = x.clone().unsqueeze(0);
-        let (args, kwargs) = ivalue![[x.clone()]];
-        let out = mlp.forward(args, kwargs).unwrap_tensor().squeeze(&[0]);
+        let out = mlp.forward(&x).squeeze(&[0]);
 
         let loss = criterion.measure(out.clone(), y.clone());
         println!(
             "\nDATA: {0}\nTARGETS: {1}\nOUT:  {2}\nLOSS: {3:?}",
             x,
-            y.item()[0],
-            out.item()[0],
-            loss.item()[0]
+            y.item(),
+            out.item(),
+            loss.item()
         );
         loss.backward();
     }
 }
 
+#[derive(Module)]
 struct MLP {
+    #[module]
     linear: Linear,
 }
 
@@ -94,18 +91,8 @@ impl MLP {
     }
 }
 
-impl Module for MLP {
-    fn module_name(&self) -> String {
-        "MLP".to_owned()
-    }
-
-    fn parameters(&self) -> Vec<nn::Parameter> {
-        let parameters = self.linear.parameters();
-        parameters
-    }
-
-    fn forward(&self, args: Vec<IValue>, kwargs: HashMap<String, IValue>) -> IValue {
-        let x = self.linear.forward(args, kwargs).unwrap_tensor();
-        IValue::Tensor(F::sigmoid(x))
+impl Forward for MLP {
+    fn forward(&self, x: &Tensor) -> Tensor {
+        F::sigmoid(self.linear.forward(x))
     }
 }

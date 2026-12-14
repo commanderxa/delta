@@ -44,7 +44,8 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [x] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
       works for users depending only on `delta`. (Moved to `src/macros.rs`.)
 - [ ] `delta-tensor` contains `data` (marked TODO): move to `delta-data`.
-- [ ] Move root `examples/` into `crates/delta/examples/` (currently not built).
+- [x] Move root `examples/` into `crates/delta/examples/` (currently not built).
+      Now built by `cargo build/test`; `delta` re-exports `tensor!`/`randn!`.
 - [ ] `Linear::forward` cleanup: drop leftover `ones_shape` lines and the extra
       `Parameter` clone; doc comment still says "weights".
 - [ ] Cargo manifest warnings: `workspace.package.name` / `readme`, missing
@@ -55,7 +56,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `torch.max(x, dim)` returns `(values, indices)` (and has `argmax` /
       `argmin`); add the indices once there are integer tensors (`i64`, see
       the dtype roadmap). Python's `Tensor.max(dim)` then returns a tuple.
-- [ ] Replace `IValue` in `Module::forward` (a TorchScript-style "any value":
+- [x] Replace `IValue` in `Module::forward` (a TorchScript-style "any value":
       type errors only at runtime, unwrapping boilerplate, `ivalue!`) by
       splitting the trait (on its own branch, not `dtypes`):
       - `Module`: what every layer has (`module_name`, `parameters`,

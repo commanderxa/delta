@@ -8,10 +8,11 @@ fn main() {
     print_info(b);
 }
 
-fn print_info(t: Tensor) -> () {
+fn print_info(t: Tensor) {
     println!("Tensor");
-    println!("\tdata: {:?}", t.item());
-    println!("\tshape: {:?}", t.shape);
+    println!("\tdata: {:?}", t.to_vec());
+    println!("\tshape: {:?}", t.shape());
+    println!("\tdtype: {:?}", t.dtype());
     println!("\tsimple: {}", t);
     println!("\tfull: {:?}", t);
 }
