@@ -1,154 +1,174 @@
-use proc_macro::TokenStream;
-use quote::quote;
-use syn::{parse_macro_input, Data, DeriveInput, Fields, Type};
+//! Procedural macros for `delta`.
+//!
+//! A `proc-macro = true` crate can export only procedural macros, so this
+//! crate holds only `#[derive(Module)]`. Users get it through `delta-nn`
+//! (`use delta_nn::Module;` brings in both the trait and the derive).
 
-/// Derive macro for the `Module` trait.
+use proc_macro::TokenStream;
+use proc_macro_crate::{FoundCrate, crate_name};
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::quote;
+use syn::{
+    Data, DeriveInput, Fields, GenericArgument, Ident, Member, PathArguments, Type,
+    parse_macro_input,
+};
+
+/// Derives the `Module` trait: `module_name`, `parameters` and `submodules`.
 ///
-/// Automatically implements:
-/// - `module_name()` → returns the struct's name as a `String`
-/// - `parameters()` → collects all fields of type `nn::Parameter`
-/// - `submodules()` → collects all fields that implement `Module`
-///   (detected via the `#[module]` field attribute)
+/// - Fields whose type holds `Parameter`s are parameters, found by their
+///   type: `Parameter`, `Option<Parameter>`, `Vec<Parameter>`,
+///   `[Parameter; N]` (and nestings of those).
+/// - Fields marked `#[module]` are submodules: any type implementing
+///   `Module`, `Box<dyn Module>`, `Box<dyn Forward>`, and `Option` / `Vec` /
+///   arrays of those.
+/// - Other fields (sizes, flags, ...) are ignored.
 ///
-/// The user must still implement `forward()` manually.
+/// `parameters()` returns the struct's own parameters followed by those of
+/// every submodule, recursively, as PyTorch's `Module.parameters()` does.
+/// `module_name()` is the struct's name.
 ///
-/// # Field Attributes
-///
-/// - `#[module]`  — marks a field as a sub-module (must be `Box<dyn Module>` or
-///   a concrete type implementing `Module`).  The macro will include it in the
-///   `submodules()` return value.
-///
-/// Fields of type `nn::Parameter` are picked up **automatically** without any
-/// attribute, because the type itself is unambiguous.
+/// Running the module is not derived: implement `Forward` for
+/// tensor-in/tensor-out layers, or write a typed `forward` method.
 ///
 /// # Example
 ///
 /// ```ignore
-/// use your_crate::nn;
-/// use module_derive::Module;
+/// use delta_nn::{Forward, Linear, Module, Parameter};
 ///
 /// #[derive(Module)]
-/// pub struct Linear {
-///     pub weight: nn::Parameter,
-///     pub bias: nn::Parameter,
+/// struct Mlp {
 ///     #[module]
-///     pub activation: Box<dyn Module>,
+///     hidden: Linear,
+///     #[module]
+///     out: Linear,
+///     scale: Parameter,
+///     dropout: f64, // ignored
 /// }
 ///
-/// impl Module for Linear {
-///     fn forward(&self, args: Vec<IValue>, kwargs: HashMap<String, IValue>) -> IValue {
-///         todo!()
+/// impl Forward for Mlp {
+///     fn forward(&self, x: &Tensor) -> Tensor {
+///         self.out.forward(&self.hidden.forward(x)) * self.scale.0.clone()
 ///     }
 /// }
 /// ```
 #[proc_macro_derive(Module, attributes(module))]
 pub fn derive_module(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    let struct_name = &input.ident;
-    let struct_name_str = struct_name.to_string();
+    match expand(&input) {
+        Ok(tokens) => tokens.into(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
+fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    let name = &input.ident;
+    let name_str = name.to_string();
 
     let fields = match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(f) => &f.named,
-            Fields::Unnamed(_) => {
-                return syn::Error::new_spanned(
-                    struct_name,
-                    "Module derive does not support tuple structs",
-                )
-                .to_compile_error()
-                .into()
-            }
-            Fields::Unit => {
-                // Unit struct — no parameters or submodules
-                return expand(struct_name, &struct_name_str, vec![], vec![]);
-            }
-        },
+        Data::Struct(data) => &data.fields,
         _ => {
-            return syn::Error::new_spanned(struct_name, "Module can only be derived for structs")
-                .to_compile_error()
-                .into()
+            return Err(syn::Error::new_spanned(
+                name,
+                "#[derive(Module)] works only on structs",
+            ));
         }
     };
 
-    let mut param_fields = Vec::new();
-    let mut submodule_fields = Vec::new();
-
-    for field in fields {
-        let field_name = field.ident.as_ref().expect("named field");
-
-        // Check for #[module] attribute → submodule
-        let is_submodule = field
-            .attrs
+    let mut parameters: Vec<Member> = Vec::new();
+    let mut submodules: Vec<Member> = Vec::new();
+    let members: Vec<(Member, &syn::Field)> = match fields {
+        Fields::Named(f) => f
+            .named
             .iter()
-            .any(|a| a.path().is_ident("module"));
-
-        if is_submodule {
-            submodule_fields.push(field_name.clone());
-        } else if is_nn_parameter(&field.ty) {
-            // Automatically detect nn::Parameter fields
-            param_fields.push(field_name.clone());
+            .map(|field| (Member::Named(field.ident.clone().unwrap()), field))
+            .collect(),
+        Fields::Unnamed(f) => f
+            .unnamed
+            .iter()
+            .enumerate()
+            .map(|(i, field)| (Member::from(i), field))
+            .collect(),
+        Fields::Unit => Vec::new(),
+    };
+    for (member, field) in members {
+        let is_module = field.attrs.iter().any(|a| a.path().is_ident("module"));
+        if is_module {
+            submodules.push(member);
+        } else if holds_parameter(&field.ty) {
+            parameters.push(member);
         }
     }
 
-    expand(struct_name, &struct_name_str, param_fields, submodule_fields)
+    let nn = nn_path();
+    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+
+    Ok(quote! {
+        impl #impl_generics #nn::Module for #name #ty_generics #where_clause {
+            fn module_name(&self) -> ::std::string::String {
+                ::std::string::String::from(#name_str)
+            }
+
+            fn parameters(&self) -> ::std::vec::Vec<#nn::Parameter> {
+                let mut out = ::std::vec::Vec::new();
+                #(
+                    #nn::module::ParameterField::collect_parameters(&self.#parameters, &mut out);
+                )*
+                for m in #nn::Module::submodules(self) {
+                    out.extend(m.parameters());
+                }
+                out
+            }
+
+            fn submodules(&self) -> ::std::vec::Vec<&dyn #nn::Module> {
+                let mut out: ::std::vec::Vec<&dyn #nn::Module> = ::std::vec::Vec::new();
+                #(
+                    #nn::module::SubmoduleField::collect_submodules(&self.#submodules, &mut out);
+                )*
+                out
+            }
+        }
+    })
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/// Returns `true` when the type path ends in `Parameter` (covers both
-/// `nn::Parameter` and a bare `Parameter` import).
-fn is_nn_parameter(ty: &Type) -> bool {
-    if let Type::Path(type_path) = ty {
-        if let Some(last) = type_path.path.segments.last() {
-            return last.ident == "Parameter";
-        }
+/// `true` if the type is `Parameter`, or contains it as a generic argument
+/// or array element (`Option<Parameter>`, `Vec<Parameter>`, `[Parameter; 2]`).
+fn holds_parameter(ty: &Type) -> bool {
+    match ty {
+        Type::Path(tp) => tp.path.segments.iter().any(|seg| {
+            seg.ident == "Parameter"
+                || match &seg.arguments {
+                    PathArguments::AngleBracketed(args) => args.args.iter().any(|arg| match arg {
+                        GenericArgument::Type(t) => holds_parameter(t),
+                        _ => false,
+                    }),
+                    _ => false,
+                }
+        }),
+        Type::Array(a) => holds_parameter(&a.elem),
+        Type::Group(g) => holds_parameter(&g.elem),
+        Type::Paren(p) => holds_parameter(&p.elem),
+        _ => false,
     }
-    false
 }
 
-/// Emit the `module_name`, `parameters`, and `submodules` impl block.
-fn expand(
-    struct_name: &syn::Ident,
-    struct_name_str: &str,
-    param_fields: Vec<syn::Ident>,
-    submodule_fields: Vec<syn::Ident>,
-) -> TokenStream {
-    let parameters_body = if param_fields.is_empty() {
-        quote! { vec![] }
-    } else {
-        quote! {
-            vec![
-                #( self.#param_fields.clone() ),*
-            ]
+/// The path to `delta-nn` as seen from the crate using the derive:
+/// `::delta_nn` if it depends on `delta-nn` (or is `delta-nn`, which declares
+/// `extern crate self as delta_nn`), otherwise `::delta::nn` through the
+/// `delta` facade. Renamed dependencies are followed.
+fn nn_path() -> TokenStream2 {
+    let ident = |name: &str| Ident::new(name, Span::call_site());
+    match crate_name("delta-nn") {
+        Ok(FoundCrate::Itself) => quote!(::delta_nn),
+        Ok(FoundCrate::Name(n)) => {
+            let n = ident(&n);
+            quote!(::#n)
         }
-    };
-
-    let submodules_body = if submodule_fields.is_empty() {
-        quote! { vec![] }
-    } else {
-        quote! {
-            vec![
-                #( &self.#submodule_fields as &dyn Module ),*
-            ]
-        }
-    };
-
-    quote! {
-        impl Module for #struct_name {
-            fn module_name(&self) -> String {
-                #struct_name_str.to_string()
+        Err(_) => match crate_name("delta") {
+            Ok(FoundCrate::Name(n)) => {
+                let n = ident(&n);
+                quote!(::#n::nn)
             }
-
-            fn parameters(&self) -> Vec<nn::Parameter> {
-                #parameters_body
-            }
-
-            fn submodules(&self) -> Vec<&dyn Module> {
-                #submodules_body
-            }
-        }
+            _ => quote!(::delta_nn),
+        },
     }
-    .into()
 }

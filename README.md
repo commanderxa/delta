@@ -51,7 +51,7 @@ losses and optimizers.
 ### Rust
 
 ```rust
-use delta::nn::{Linear, MSELoss, Module};
+use delta::nn::{Forward, Linear, MSELoss, Module};
 use delta::optim::{Optim, SGD};
 
 fn main() {
@@ -65,7 +65,7 @@ fn main() {
 
     for _ in 0..500 {
         optim.zero_grad();
-        let loss = criterion.measure(model.call(x.clone()), y.clone());
+        let loss = criterion.measure(model.forward(&x), y.clone());
         loss.backward();
         optim.step();
     }
@@ -114,7 +114,7 @@ See [`crates/delta-py`](crates/delta-py/README.md) for how to build and install 
 | [`delta-nn`](crates/delta-nn/README.md) | Layers, activations, losses, `Module`. |
 | [`delta-optim`](crates/delta-optim/README.md) | Optimizers and learning-rate schedulers. |
 | [`delta-py`](crates/delta-py/README.md) | Python bindings. |
-| [`delta-macros`](crates/delta-macros/README.md) | Procedural macros (`#[derive(Module)]`, work in progress). |
+| [`delta-macros`](crates/delta-macros/README.md) | Procedural macros: `#[derive(Module)]` (used through `delta-nn`). |
 
 ## Development
 
