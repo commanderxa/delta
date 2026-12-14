@@ -1,9 +1,6 @@
-use std::collections::HashMap;
-
 use delta::{
-    ivalue,
-    ivalue::IValue,
-    nn::{self, Linear, MSELoss, Module},
+    Tensor,
+    nn::{Forward, Linear, MSELoss, Module},
     optim::{Optim, SGD},
 };
 
@@ -54,14 +51,13 @@ fn main() {
 
             let x = x.clone();
             let y = y.clone();
-            let (args, kwargs) = ivalue![[x.clone()]];
-            let out = mlp.forward(args, kwargs).unwrap_tensor();
+            let out = mlp.forward(&x);
             let loss = criterion.measure(out, y);
 
             loss.backward();
             optim.step();
 
-            losses += loss.item()[0];
+            losses += loss.item();
         }
         println!(
             "Epoch: {epoch}/{epochs} | loss: {:.10}",
@@ -73,19 +69,17 @@ fn main() {
     let mut test_res = vec![];
 
     for (x, y) in data.iter().zip(targets.clone()) {
-        let (args, kwargs) = ivalue![[x.clone()]];
-        let out = mlp.forward(args, kwargs).unwrap_tensor();
+        let out = mlp.forward(x);
         let loss = criterion.measure(out.clone(), y.clone());
         loss.backward();
-        training_res.push((out.item()[0], y.item()[0]))
+        training_res.push((out.item(), y.item()))
     }
 
     for (x, y) in test_data.iter().zip(test_targets.clone()) {
-        let (args, kwargs) = ivalue![[x.clone()]];
-        let out = mlp.forward(args, kwargs).unwrap_tensor();
+        let out = mlp.forward(x);
         let loss = criterion.measure(out.clone(), y.clone());
         loss.backward();
-        test_res.push((out.item()[0], y.item()[0]))
+        test_res.push((out.item(), y.item()))
     }
 
     // println!("TRAINING RESULT: {:#?}", training_res);
@@ -93,7 +87,9 @@ fn main() {
     // println!("MODEL: {:?}", mlp.parameters());
 }
 
+#[derive(Module)]
 struct MLP {
+    #[module]
     linear1: Linear,
 }
 
@@ -105,17 +101,8 @@ impl MLP {
     }
 }
 
-impl Module for MLP {
-    fn module_name(&self) -> String {
-        "MLP".to_owned()
-    }
-
-    fn parameters(&self) -> Vec<nn::Parameter> {
-        let parameters = self.linear1.parameters();
-        parameters
-    }
-
-    fn forward(&self, args: Vec<IValue>, kwargs: HashMap<String, IValue>) -> IValue {
-        self.linear1.forward(args, kwargs)
+impl Forward for MLP {
+    fn forward(&self, x: &Tensor) -> Tensor {
+        self.linear1.forward(x)
     }
 }
