@@ -122,6 +122,30 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 3. [ ] `Storage` enum behind `TensorData` (`Cpu(Vec<f64>)`); bring over views
        with offset / `contiguous` from `split`.
 4. [ ] Dtypes: f32 + f64 only (decide enum-per-dtype vs generic `Tensor<T>`).
+       Done on `dtypes`: `DType` enum + `StorageData` (bool, i8..i64, f8,
+       f16, bf16, f32, f64), `Tensor::to` with autograd, `_with(dtype)`
+       constructors, gradients in their tensor's dtype, Python bindings.
+       Left (Stage C/D):
+       - [ ] Ops still compute through the f64 layer and return
+             `default_dtype()`: `from_op(Vec<f64>)` ignores the inputs'
+             dtypes. Port kernels to `promote` -> `to()` -> a generic kernel
+             on `NumElement`/`FloatElement`; start with `add`, then `matmul`.
+       - [ ] `matmul` in particular: `f16 @ f32` returns F64 (PyTorch: F32),
+             `i64 @ i64` returns F64 (PyTorch: I64), and `f32 @ f32` is
+             computed in f64 (0.1·0.1 gives 0.0100000003, f32 math gives
+             0.0100000007), so no speed/memory gain from small dtypes and
+             results differ from PyTorch. `bool @ bool` runs (PyTorch
+             refuses; a `NumElement` bound makes it a compile error).
+             Gradients are already in each input's dtype. Port: promote,
+             cast, generic `matmul_kernel<T: NumElement>`; its backward is
+             two matmuls, so gradient dtypes follow for free.
+       - [ ] `promote` must refuse f8 (`is_storage_only`,
+             `PromoteError::NeedsExplicitCast`); today `i64 + f8 -> f8`.
+       - [ ] f8 casts saturate (1000 -> 448); PyTorch's `.to()` gives NaN.
+             Decide and test.
+       - [ ] `i64` goes through f64: values above 2^53 lose precision.
+       - [ ] Python `to_list()` / `.grad` return floats for int/bool tensors.
+       - [ ] Stage D: switch `default_dtype()` to f32; gradcheck in f64.
 5. [ ] Optional `delta-cuda` crate (raw buffers + kernels only), `Storage::Cuda`
        behind the `cuda` feature, `.to(device)`; gradcheck CUDA against CPU.
 6. [ ] CUDA kernels: cuBLAS matmul (from `split` commit `625e4d1`), elementwise.
