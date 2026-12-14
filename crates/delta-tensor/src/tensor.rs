@@ -1,3 +1,4 @@
+mod display;
 pub mod impl_;
 pub mod init;
 pub mod operations;
@@ -7,7 +8,6 @@ use std::{
     cell::RefCell,
     collections::HashSet,
     f64::consts::E,
-    fmt::Display,
     ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Range, Sub, SubAssign},
     rc::Rc,
 };
@@ -651,104 +651,6 @@ impl Tensor {
         Self::new(TensorImpl::from_op(data, &out, vec![a, b], op))
     }
 
-    /// Converts the tensor to a `String`, so that it can be printed.
-    fn tensor_to_str(&self, tensor_str: String, level: usize, range: Range<usize>) -> String {
-        let mut width = 1;
-        for i in self.storage() {
-            let s = (i.floor() as i64).to_string();
-            if s.len() > width {
-                width = s.len();
-            }
-        }
-        width += 5;
-        self._tensor_to_str(tensor_str, level, range, width)
-    }
-
-    /// Inner mechanics of converting `Tensor` into string
-    fn _tensor_to_str(
-        &self,
-        tensor_str: String,
-        level: usize,
-        range: Range<usize>,
-        width: usize,
-    ) -> String {
-        // the length of the range
-        let len: usize = range.end - range.start;
-        // the current dimension from the shape
-        let dim = self.shape()[level];
-        // convolution to iterate over the data
-        let conv = len / dim;
-        // the length of shape vector
-        let shape_size = self.shape().len();
-        let item = self.to_vec();
-        // denote the start of the dimension
-        let mut result = String::from("[");
-        // iterate over the dimension => print a vector
-        for i in (range.start..range.end).step_by(conv) {
-            // if the dimension is the last one
-            let mut spaces: usize = 0;
-            if shape_size - 1 == level {
-                let s = (item[i].floor() as i64).to_string();
-                if s.len() < width {
-                    spaces = width - (s.len() + 5);
-                }
-                for _ in 0..spaces {
-                    result.push(' ');
-                }
-                let mut num = format!("{:.4}", item[i]);
-                if i < self.shape()[level] - 1 {
-                    num.push_str(", ");
-                }
-                result.push_str(num.as_str());
-            }
-            // if the iteration is over the last 2 dimensions => print a matrix
-            else if shape_size - 2 == level {
-                result.push('[');
-                for j in 0..self.shape()[level + 1] {
-                    let s = (item[i + j].floor() as i64).to_string();
-                    if s.len() < width {
-                        spaces = width - (s.len() + 5);
-                    }
-                    for _ in 0..spaces {
-                        result.push(' ');
-                    }
-                    let mut num = format!("{:.4}", item[i + j]);
-                    if j < self.shape()[level + 1] - 1 {
-                        num.push_str(", ");
-                    }
-                    result.push_str(num.as_str());
-                }
-                // close the matrix and add indents for the following row (if exists)
-                if i != range.end - conv {
-                    result.push_str("],\n\t");
-                    let space = String::from(" ").repeat(shape_size - 2);
-                    result.push_str(space.as_str());
-                } else {
-                    result.push(']');
-                }
-            } else {
-                // else, fall further into the next dimensions
-                result.push_str(
-                    self._tensor_to_str(tensor_str.clone(), level + 1, i..(i + conv), width)
-                        .as_str(),
-                );
-                // make indents for following tensor (if exists)
-                if i != range.end - conv {
-                    result.push(',');
-                    for _ in 0..(shape_size - (level + 3)) {
-                        result.push('\n');
-                    }
-                    result.push_str("\n\n\t");
-                    let space = String::from(" ").repeat(level);
-                    result.push_str(space.as_str());
-                }
-            }
-        }
-        // denote the end of the dimension
-        result.push(']');
-        result
-    }
-
     /// Concatenates a slice of tensors along the given dimension.
     /// All tensors must have the same shape except in the `dim` axis.
     pub fn cat(tensors: &[Tensor], dim: isize) -> Self {
@@ -910,19 +812,6 @@ impl_scalar_op!(Add, add, AddAssign, add_assign, +, i32, i64, f32, f64, usize);
 impl_scalar_op!(Sub, sub, SubAssign, sub_assign, -, i32, i64, f32, f64, usize);
 impl_scalar_op!(Mul, mul, MulAssign, mul_assign, *, i32, i64, f32, f64, usize);
 impl_scalar_op!(Div, div, DivAssign, div_assign, /, i32, i64, f32, f64, usize);
-
-impl Display for Tensor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let shape = self.shape();
-        // a 0-D tensor has no dimension to walk: print its single value,
-        // with the same 4 decimals as the elements of other tensors
-        if shape.is_empty() {
-            return write!(f, "Tensor({:.4})", self.item());
-        }
-        let data = self.tensor_to_str(String::new(), 0, 0..shape.iter().product());
-        write!(f, "Tensor({data})")
-    }
-}
 
 fn build_topo(node: &Tensor, visited: &mut HashSet<usize>, order: &mut Vec<Tensor>) {
     if visited.insert(Rc::as_ptr(&node.inner) as usize) {

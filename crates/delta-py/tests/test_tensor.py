@@ -219,7 +219,7 @@ def test_matmul():
 
 
 def test_repr():
-    assert "Tensor" in repr(delta.tensor(M23))
+    assert repr(delta.tensor(M23)).startswith("tensor([[1., 2., 3.],")
 
 
 # ---- 0-D tensors ----------------------------------------------------------------
@@ -231,7 +231,26 @@ def test_scalar_tensor():
     assert t.ndim == 0
     assert t.numel == 1
     assert values(t) == [3.0]
-    assert repr(t) == "Tensor(3.0000)"
+    assert repr(t) == "tensor(3., requires_grad=True)"
+
+
+def test_repr_like_pytorch():
+    t = delta.tensor([[1.0, 2.0], [3.0, 4.0]])
+    assert repr(t) == "tensor([[1., 2.],\n        [3., 4.]], requires_grad=True)"
+    assert str(t) == repr(t)
+
+
+def test_repr_shows_non_default_dtype():
+    t = delta.tensor([0.5, 2.0], dtype=delta.float32)
+    assert repr(t) == "tensor([0.5000, 2.0000], dtype=delta.float32, requires_grad=True)"
+    # int64 and bool are never shown, as in PyTorch
+    assert repr(delta.tensor([1, 2], dtype=delta.int64)) == "tensor([1, 2], requires_grad=True)"
+    assert repr(delta.tensor([1, 0], dtype=delta.bool)) == "tensor([ True, False], requires_grad=True)"
+
+
+def test_repr_shows_grad_fn_for_op_results():
+    x = delta.tensor([1.0, 2.0])
+    assert repr(x * 2.0) == "tensor([2., 4.], grad_fn=<MulBackward>)"
 
 
 def test_scalar_broadcast_backward():

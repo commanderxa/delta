@@ -51,6 +51,36 @@ pub enum Op {
     },
 }
 
+impl Op {
+    /// The op's name without its arguments, e.g. `"Transpose"`; used for
+    /// `grad_fn=<TransposeBackward>` when printing a tensor.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Op::Add => "Add",
+            Op::Sub => "Sub",
+            Op::Mul => "Mul",
+            Op::Div => "Div",
+            Op::Sum { .. } => "Sum",
+            Op::Mean { .. } => "Mean",
+            Op::Min { .. } => "Min",
+            Op::Max { .. } => "Max",
+            Op::Pow(_) => "Pow",
+            Op::Exp(_) => "Exp",
+            Op::Log(_) => "Log",
+            Op::MatMul => "MatMul",
+            Op::Cross => "Cross",
+            Op::ReLU => "ReLU",
+            Op::Sigmoid => "Sigmoid",
+            Op::Softmax(..) => "Softmax",
+            Op::Cat { .. } => "Cat",
+            Op::View => "View",
+            Op::Transpose { .. } => "Transpose",
+            Op::Expand => "Expand",
+            Op::Cast { .. } => "Cast",
+        }
+    }
+}
+
 impl std::fmt::Display for Op {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
