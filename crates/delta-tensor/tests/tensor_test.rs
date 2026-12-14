@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(s.shape(), Vec::<usize>::new());
         assert_eq!(s.numel(), 1);
         assert_eq!(s.item(), 3.);
-        assert_eq!(format!("{s}"), "Tensor(3.0000)");
+        assert_eq!(format!("{s}"), "tensor(3., requires_grad=True)");
     }
 
     #[test]
