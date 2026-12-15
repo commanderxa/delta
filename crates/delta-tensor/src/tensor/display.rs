@@ -68,7 +68,7 @@ impl Display for Tensor {
         // views record their op even without a gradient: like PyTorch, show
         // `grad_fn` only when the tensor takes part in autograd
         if self.is_requires_grad() {
-            match self.inner.borrow().op.as_ref() {
+            match self.inner.borrow().grad_fn.as_ref() {
                 Some(op) => suffixes.push(format!("grad_fn=<{}Backward>", op.name())),
                 None => suffixes.push("requires_grad=True".to_string()),
             }

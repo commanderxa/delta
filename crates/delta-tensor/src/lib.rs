@@ -2,36 +2,34 @@
 #[macro_use]
 mod macros;
 
-pub mod backward;
+pub mod functions;
 // #[cfg(feature = "cuda")]
 // pub mod cuda;
 // #[macro_use]
 // pub mod device;
-pub mod linalg;
-pub mod op;
-pub mod tensor;
 pub mod dtype;
 pub mod element;
+pub(crate) mod kernels;
+pub mod tensor;
 
 // use std::sync::RwLock;
 
 // define short paths
 // pub use device::*;
+pub use dtype::*;
 pub use tensor::Tensor;
 pub use tensor::init::*;
 pub use tensor::operations::*;
-pub use dtype::*;
 // pub use delta_macros::tensor;
 
-// short paths for crate-wide used
-pub use op::Op;
+// autograd
+pub use functions::{GradFn, is_grad_enabled, no_grad};
 // pub use tensor::impl_::TensorImpl;
 // pub use tensor::repr::{FloatTensorRepr, NumTensorRepr, TensorRepr};
 // pub use tensor::storage::Storage;
 // pub use tensor::storage_impl::StorageRepr;
 
 // static DEFAULT_DTYPE: RwLock<DType> = RwLock::new(crate::float32);
-
 
 // TODO: TO REMOVE
 pub mod data;

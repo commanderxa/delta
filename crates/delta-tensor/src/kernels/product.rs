@@ -1,4 +1,4 @@
-use crate::{Tensor, op::Op, tensor::impl_::TensorImpl};
+use crate::{Tensor, tensor::impl_::TensorImpl};
 
 /// Matrix multiplication
 ///
@@ -7,7 +7,7 @@ use crate::{Tensor, op::Op, tensor::impl_::TensorImpl};
 /// * b: `Tensor`
 ///
 /// The inner dimensions of the matrices must be the same.
-pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
+pub fn matmul(a: &Tensor, b: &Tensor) -> Tensor {
     // shapes of the tensors
     let mut a_shape: Vec<usize> = a.shape();
     let b_shape: Vec<usize> = b.shape();
@@ -67,7 +67,7 @@ pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
         .into_iter()
         .chain(vec![a_shape[0], b_shape[b_shape.len() - 1]])
         .collect();
-    let inner = TensorImpl::from_op(result, &new_shape, vec![a, b], Op::MatMul);
+    let inner = TensorImpl::new(result, &new_shape);
     Tensor::new(inner)
 }
 
@@ -78,7 +78,7 @@ pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
 /// * b: `Tensor`
 ///
 /// Performs the cross product of 3-dimensional vectors.
-pub fn cross(a: Tensor, b: Tensor) -> Tensor {
+pub fn cross(a: &Tensor, b: &Tensor) -> Tensor {
     // check the dimensions
     assert_eq!(
         a.shape().len(),
@@ -96,24 +96,24 @@ pub fn cross(a: Tensor, b: Tensor) -> Tensor {
         "Last dimension of Tensor `b` does not equal 3."
     );
 
-    let mut a = a;
-    let mut b = b;
+    let mut a = a.clone();
+    let mut b = b.clone();
 
     let a_shape = a.shape();
     let b_shape = b.shape();
 
-    let a_len = a.numel();
-    let b_len = b.numel();
     // check whether to expand any of variables
     if a_shape != b_shape {
         // if `a` tensor is bigger => expand `b`
         // else expand `a`
-        if a_len > b_len {
+        if a.numel() > b.numel() {
             b = b.expand(&a_shape);
         } else {
             a = a.expand(&b_shape);
         }
     }
+    // the length after broadcasting
+    let a_len = a.numel();
 
     // get data of the Tensors
     let _a = a.to_vec();
@@ -130,6 +130,6 @@ pub fn cross(a: Tensor, b: Tensor) -> Tensor {
     let shape = a.shape();
     // computation
     // construct a Tensor
-    let inner = TensorImpl::from_op(result, &shape, vec![a, b], Op::Cross);
+    let inner = TensorImpl::new(result, &shape);
     Tensor::new(inner)
 }

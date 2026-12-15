@@ -10,7 +10,7 @@ use delta_nn::{
     criterions::{CrossEntropyLoss, Reduction},
     functional as F,
 };
-use delta_tensor::{Tensor, linalg, tensor};
+use delta_tensor::{Tensor, tensor};
 
 const EPS: f64 = 1e-6;
 const TOL: f64 = 1e-5;
@@ -369,7 +369,7 @@ fn mean_dim1() {
 #[test]
 fn matmul() {
     gradcheck(
-        |x| linalg::matmul(x[0].clone(), x[1].clone()),
+        |x| delta_tensor::matmul(&x[0], &x[1]),
         &[
             input(&[1., -2., 3., 0.5, 4., -1.], &[2, 3]),
             input(
@@ -449,8 +449,8 @@ fn two_layer_mlp() {
     // relu(x @ W1) @ W2: the first layer's weights must get a gradient
     gradcheck(
         |x| {
-            let h = F::relu(linalg::matmul(x[0].clone(), x[1].clone()));
-            linalg::matmul(h, x[2].clone())
+            let h = F::relu(delta_tensor::matmul(&x[0], &x[1]));
+            delta_tensor::matmul(&h, &x[2])
         },
         &[
             input(&[1., -2., 0.5, 3., 1., -1.], &[2, 3]),
@@ -513,7 +513,7 @@ fn squeeze_unsqueeze() {
 fn transpose_matmul() {
     // x^T @ x through a real non-contiguous operand
     gradcheck(
-        |x| linalg::matmul(x[0].t(), x[0].clone()),
+        |x| delta_tensor::matmul(&x[0].t(), &x[0]),
         &[input(&M23, &[2, 3])],
     );
 }
@@ -555,9 +555,78 @@ fn cross_entropy_after_linear_layer() {
     gradcheck(
         |x| {
             let inp = tensor(&[1., -1., 0.5, 2.], &[2, 2]);
-            let logits = linalg::matmul(inp, x[0].clone());
+            let logits = delta_tensor::matmul(&inp, &x[0]);
             CrossEntropyLoss::default().measure(logits, tensor(&[0., 2.], &[2]))
         },
         &[input(&[0.1, -0.2, 0.3, 0.4, 0.5, -0.6], &[2, 3])],
+    );
+}
+
+// ------------------------------------------------------------ GradFn refactor
+
+#[test]
+fn matmul_batched() {
+    // a: [2, 2, 3] @ b: [3, 2]; db sums over the batch
+    gradcheck(
+        |x| delta_tensor::matmul(&x[0], &x[1]),
+        &[
+            input(
+                &[1., -2., 3., 0.5, 4., -1., 2., 0., -1.5, 1., 1., 3.],
+                &[2, 2, 3],
+            ),
+            input(&[0.5, -1., 2., 1., -0.5, 3.], &[3, 2]),
+        ],
+    );
+}
+
+#[test]
+fn cross_1d() {
+    gradcheck(
+        |x| delta_tensor::cross(&x[0], &x[1]),
+        &[input(&[0.6, -2.5, 1.8], &[3]), input(&[1.2, -0.4, -3.], &[3])],
+    );
+}
+
+#[test]
+fn cross_broadcast() {
+    gradcheck(
+        |x| delta_tensor::cross(&x[0], &x[1]),
+        &[
+            input(&[0.6, -2.5, 1.8, 1., 2., -3.], &[2, 3]),
+            input(&[1.2, -0.4, -3.], &[1, 3]),
+        ],
+    );
+}
+
+#[test]
+fn softmax_last_dim() {
+    gradcheck(|x| F::softmax(x[0].clone(), -1), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn softmax_dim0() {
+    gradcheck(|x| F::softmax(x[0].clone(), 0), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn softmax_3d_middle_dim() {
+    gradcheck(
+        |x| F::softmax(x[0].clone(), 1),
+        &[input(
+            &[1., -2., 3., 0.5, 4., -1., 2., 0., -1.5, 1., 1., 3.],
+            &[2, 3, 2],
+        )],
+    );
+}
+
+#[test]
+fn cat_three_dim0() {
+    gradcheck(
+        |x| Tensor::cat(&[x[0].clone(), x[1].clone(), x[2].clone()], 0),
+        &[
+            input(&[1., 2., 3.], &[1, 3]),
+            input(&[4., -5., 6., 0.5, 1., -1.], &[2, 3]),
+            input(&[7., 8., -9.], &[1, 3]),
+        ],
     );
 }

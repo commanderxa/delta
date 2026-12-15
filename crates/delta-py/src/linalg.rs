@@ -11,13 +11,13 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
 #[pyfunction]
 pub fn matmul(a: PyRef<'_, PyTensor>, b: PyRef<'_, PyTensor>) -> PyResult<PyTensor> {
     Ok(PyTensor {
-        inner: delta::linalg::matmul(a.inner.clone(), b.inner.clone()),
+        inner: delta::matmul(&a.inner, &b.inner),
     })
 }
 
 #[pyfunction]
 pub fn cross(a: PyRef<'_, PyTensor>, b: PyRef<'_, PyTensor>) -> PyResult<PyTensor> {
     Ok(PyTensor {
-        inner: delta::linalg::cross(a.inner.clone(), b.inner.clone()),
+        inner: delta::cross(&a.inner, &b.inner),
     })
 }

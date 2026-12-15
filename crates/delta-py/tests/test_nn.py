@@ -76,6 +76,17 @@ def test_sigmoid():
     assert out == pytest.approx([0.5, 1 / (1 + math.exp(-2))])
 
 
+def test_softmax_1d():
+    out = values(F.softmax(delta.tensor([1.0, 1.0]), 0))
+    assert out == pytest.approx([0.5, 0.5])
+
+
+def test_softmax_first_dim():
+    # columns sum to one
+    out = values(F.softmax(delta.tensor([[1.0, 2.0], [3.0, 5.0]]), 0))
+    assert [out[0] + out[2], out[1] + out[3]] == pytest.approx([1.0, 1.0])
+
+
 def test_softmax_rows_sum_to_one():
     out = values(F.softmax(delta.tensor([[1.0, 2.0], [3.0, 5.0]]), -1))
     assert out[0] + out[1] == pytest.approx(1.0)

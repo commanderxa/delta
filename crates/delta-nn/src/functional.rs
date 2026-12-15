@@ -1,60 +1,99 @@
-use delta_tensor::{Tensor, normalize_dim, op::Op, tensor::impl_::TensorImpl};
+use delta_tensor::{GradFn, Tensor, no_grad, normalize_dim, tensor::impl_::TensorImpl};
 
+//    ----    //
+//    RELU    //
+//    ----    //
+
+/// d(relu)/dx = 1 where x > 0, else 0.
+struct ReluBackward {
+    x: Tensor,
+}
+impl GradFn for ReluBackward {
+    fn name(&self) -> &'static str {
+        "Relu"
+    }
+    fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
+        let mask = self
+            .x
+            .to_vec()
+            .iter()
+            .map(|&v| if v > 0.0 { 1.0 } else { 0.0 })
+            .collect();
+        vec![Some(g.clone() * Tensor::from_vec(mask, &self.x.shape()))]
+    }
+}
+
+/// `max(x, 0)` for every element.
 pub fn relu(x: Tensor) -> Tensor {
-    let mut data = x.to_vec();
-    for item in data.iter_mut() {
-        *item = if *item > 0.0 { *item } else { 0.0 }
-    }
-    let shape = x.shape();
-    let inner = TensorImpl::from_op(data, &shape, vec![x], Op::ReLU);
-    Tensor::new(inner)
+    let data = x.to_vec().iter().map(|&v| v.max(0.0)).collect();
+    let out = Tensor::from_vec(data, &x.shape());
+    out.with_grad_fn(vec![x.clone()], || ReluBackward { x })
 }
 
+//    -------    //
+//    SIGMOID    //
+//    -------    //
+
+fn sigmoid_values(x: &Tensor) -> Vec<f64> {
+    x.to_vec().iter().map(|&v| 1.0 / (1.0 + (-v).exp())).collect()
+}
+
+/// d(sigmoid)/dx = s * (1 - s), with `s` recomputed from the input (saving
+/// the output would be an `Rc` cycle).
+struct SigmoidBackward {
+    x: Tensor,
+}
+impl GradFn for SigmoidBackward {
+    fn name(&self) -> &'static str {
+        "Sigmoid"
+    }
+    fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
+        let s = Tensor::from_vec(sigmoid_values(&self.x), &self.x.shape());
+        vec![Some(g.clone() * s.clone() * (1.0 - s))]
+    }
+}
+
+/// `1 / (1 + e^-x)` for every element.
 pub fn sigmoid(x: Tensor) -> Tensor {
-    let data = ((-x.clone()).exp() + 1.0 as f64).pow(-1);
-    let inner = TensorImpl::from_op(data.to_vec(), &x.shape(), vec![x.clone()], Op::Sigmoid);
-    Tensor::new(inner)
+    let out = Tensor::from_vec(sigmoid_values(&x), &x.shape());
+    out.with_grad_fn(vec![x.clone()], || SigmoidBackward { x })
 }
 
-pub fn softmax(x: Tensor, dim: isize) -> Tensor {
-    let shape = x.shape();
-    // a negative `dim` counts from the end: -1 is the last dimension
-    let dim = normalize_dim(dim, shape.len());
+//    -------    //
+//    SOFTMAX    //
+//    -------    //
 
-    let mut shape2 = shape.clone();
-    assert_eq!(
-        dim,
-        shape.len() - 1,
-        "Softmax for dimensions other than the last one is not supported."
-    );
-    let mut result = vec![0.0; x.numel()];
-    let data = x.to_vec();
-    // get batch dimensions if they exist
-    let mut batches: Vec<usize> = vec![];
-    for i in 2..shape.len() {
-        batches.push(shape[i - 2]);
+/// `e^(x - max) / sum(e^(x - max))` along `dim`, without a graph.
+/// Subtracting the maximum keeps `exp` from overflowing.
+fn softmax_values(x: &Tensor, dim: isize) -> Tensor {
+    no_grad(|| {
+        let e = (x.clone() - x.max(Some(dim), true)).exp();
+        e.clone() / e.sum(Some(dim), true)
+    })
+}
+
+/// For `s = softmax(x)`: `dx = s * (g - sum(g * s, dim))`, with `s`
+/// recomputed from the input.
+struct SoftmaxBackward {
+    x: Tensor,
+    dim: isize,
+}
+impl GradFn for SoftmaxBackward {
+    fn name(&self) -> &'static str {
+        "Softmax"
     }
-    // remove batch dimensions from the A tensor shape
-    shape2.drain(0..batches.len());
-    let batch_prod = batches.iter().product::<usize>();
-    let m = shape2[0];
-    let n = shape2[1];
-    // iterate over the batch dimensions
-    // `k` is a batch dimension
-    for k in 0..batch_prod {
-        for i in 0..m {
-            let _x = &data[(k * m + i * n)..(k * m + i * n + n)];
-            // do operations
-            let max_x = _x.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            let exp_x: Vec<f64> = _x.iter().map(|&xi| (xi - max_x).exp()).collect();
-            let sum_exp_x: f64 = exp_x.iter().sum();
-            result[(k * m + i * n)..(k * m + i * n + n)]
-                .copy_from_slice(&exp_x.iter().map(|&ei| ei / sum_exp_x).collect::<Vec<f64>>());
-        }
+    fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
+        let s = softmax_values(&self.x, self.dim);
+        let dot = (g.clone() * s.clone()).sum(Some(self.dim), true);
+        vec![Some(s * (g.clone() - dot))]
     }
-    // create new tensor
-    let inner = TensorImpl::from_op(result, &shape, vec![x.clone()], Op::Softmax(x, dim));
-    Tensor::new(inner)
+}
+
+/// Softmax along `dim`; a negative `dim` counts from the end.
+pub fn softmax(x: Tensor, dim: isize) -> Tensor {
+    let dim = normalize_dim(dim, x.shape().len()) as isize;
+    let out = softmax_values(&x, dim);
+    out.with_grad_fn(vec![x.clone()], || SoftmaxBackward { x, dim })
 }
 
 /// One-hot encoding of class indices, like PyTorch's `F.one_hot`.
