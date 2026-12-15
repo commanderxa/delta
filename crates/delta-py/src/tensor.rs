@@ -257,7 +257,7 @@ impl PyTensor {
 
     fn __matmul__(&self, other: &PyTensor) -> PyTensor {
         PyTensor {
-            inner: delta::linalg::matmul(self.inner.clone(), other.inner.clone()),
+            inner: delta::matmul(&self.inner, &other.inner),
         }
     }
 }

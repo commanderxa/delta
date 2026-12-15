@@ -1,4 +1,4 @@
-use crate::Tensor;
+use crate::{Tensor, functions};
 
 /// Turns a dimension that may count from the end into an index:
 /// for a tensor with `ndim` dimensions, `-1` is the last one and
@@ -20,6 +20,11 @@ pub fn normalize_dim(dim: isize, ndim: usize) -> usize {
     }
 }
 
+/// `dim` with negative values counted from the end (see `normalize_dim`).
+pub fn normalize_opt_dim(tensor: &Tensor, dim: Option<isize>) -> Option<usize> {
+    dim.map(|d| normalize_dim(d, tensor.shape().len()))
+}
+
 pub fn sum(input: &Tensor, dim: Option<isize>, keepdim: bool) -> Tensor {
     input.sum(dim, keepdim)
 }
@@ -28,8 +33,10 @@ pub fn mean(input: &Tensor, dim: Option<isize>, keepdim: bool) -> Tensor {
     input.mean(dim, keepdim)
 }
 
+/// Concatenates a slice of tensors along the given dimension.
+/// All tensors must have the same shape except in the `dim` axis.
 pub fn cat(tensors: &[Tensor], dim: isize) -> Tensor {
-    Tensor::cat(tensors, dim)
+    functions::aggregation::cat(tensors, dim)
 }
 
 pub fn log(tensor: &Tensor) -> Tensor {
@@ -61,4 +68,14 @@ pub fn exp(tensor: &Tensor) -> Tensor {
 /// `tensor.clone().pow(n)` (that method takes the tensor by value).
 pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
     tensor.clone().pow(n)
+}
+
+/// Matrix product `a @ b`; `a` may have leading batch dimensions.
+pub fn matmul(a: &Tensor, b: &Tensor) -> Tensor {
+    functions::product::matmul(a, b)
+}
+
+/// Cross product of 3-element vectors along the last dimension.
+pub fn cross(a: &Tensor, b: &Tensor) -> Tensor {
+    functions::product::cross(a, b)
 }

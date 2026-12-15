@@ -2,7 +2,6 @@
 // pub use delta_data as data;
 pub use delta_nn as nn;
 pub use delta_optim as optim;
-pub use delta_tensor::linalg;
 
 // structs
 pub use delta_tensor::Tensor;
@@ -23,4 +22,7 @@ pub use delta_tensor::tensor::init::*;
 // that name, so this also (re-)exports the functions `tensor` / `randn` and
 // the module `delta::tensor`.
 pub use delta_tensor::{randn, tensor};
-// pub use delta_tensor::tensor::operations::*;
+pub use delta_tensor::tensor::operations::*;
+
+// autograd
+pub use delta_tensor::{GradFn, is_grad_enabled, no_grad};

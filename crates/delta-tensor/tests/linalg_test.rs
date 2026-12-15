@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use delta_tensor::{Tensor, linalg};
+    use delta_tensor::{Tensor, cross, matmul};
 
     #[test]
     /// Matrix multiplication
@@ -8,7 +8,7 @@ mod tests {
         let a = delta_tensor::tensor(&[0., 1., 2., 3., 4., 5.], &[2, 3]);
         let b: Tensor = delta_tensor::tensor(&[6., 7., 8., 9., 10., 11.], &[3, 2]);
         let c = delta_tensor::tensor(&[28., 31., 100., 112.], &[2, 2]);
-        let mm = linalg::matmul(a, b);
+        let mm = matmul(&a, &b);
         assert_eq!(mm.to_vec(), c.to_vec());
         assert_eq!(mm.shape(), c.shape());
     }
@@ -19,7 +19,7 @@ mod tests {
     fn matmul_2d_panic() {
         let a: Tensor = delta_tensor::tensor(&[6., 7., 8., 9., 10., 11.], &[3, 2]);
         let b = delta_tensor::tensor(&[28., 31., 100., 112.], &[2, 2]);
-        linalg::matmul(b, a);
+        matmul(&b, &a);
     }
 
     #[test]
@@ -41,7 +41,7 @@ mod tests {
             ],
             &[2, 4, 2],
         );
-        let c = linalg::matmul(a.clone(), b.clone());
+        let c = matmul(&a, &b);
         assert_eq!(c.to_vec(), right.to_vec());
         assert_eq!(c.shape(), right.shape());
     }
@@ -50,7 +50,7 @@ mod tests {
     fn cross_1d() {
         let a = delta_tensor::tensor(&[0.6, -20.5, 5.8], &[3]);
         let b = delta_tensor::tensor(&[10.2, -4.6, -34.], &[3]);
-        let c = linalg::cross(a.clone(), b.clone());
+        let c = cross(&a, &b);
         assert_eq!(vec![723.6800, 79.5600, 206.3400], c.to_vec());
     }
 
@@ -68,7 +68,7 @@ mod tests {
             ],
             &[3, 1, 3, 1, 2, 3],
         );
-        let c = delta_tensor::linalg::cross(a.clone(), b.clone());
+        let c = cross(&a, &b);
         let correct = vec![
             -0.5866, 1.0262, -0.4396, -1.9130, -0.8710, 2.7839, -0.5866, 1.0262, -0.4396, -1.9130,
             -0.8710, 2.7839, 0.8525, 0.7091, -1.5616, -1.0111, 3.0523, -2.0412, 0.8525, 0.7091,

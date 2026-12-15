@@ -1,4 +1,6 @@
-use crate::{DType, Tensor, default_dtype, op::Op, tensor::storage::Storage};
+use std::rc::Rc;
+
+use crate::{DType, Tensor, default_dtype, functions::GradFn, tensor::storage::Storage};
 
 #[derive(Debug)]
 /// # TensorImpl
@@ -20,8 +22,8 @@ pub struct TensorImpl {
     pub grad: Option<Tensor>,
     // vector of the tensors that were used to produce this tensor
     pub prev: Vec<Tensor>,
-    // operation that was used to produce this tensor
-    pub op: Option<Op>,
+    // backward of the op that produced this tensor (None for leaves)
+    pub grad_fn: Option<Rc<dyn GradFn>>,
 }
 
 #[allow(dead_code)]
@@ -89,7 +91,7 @@ impl TensorImpl {
             requires_grad: true,
             grad: None,
             prev: vec![],
-            op: None,
+            grad_fn: None,
         }
     }
 
@@ -101,45 +103,10 @@ impl TensorImpl {
         Self::from_vec_dtype(data, shape, default_dtype())
     }
 
-    /// Creates the result of an `Op` around existing storage, keeping the
-    /// storage's dtype.
-    ///
-    /// The result requires a gradient if any input does. Only then does it
-    /// record `prev` and `op`: with no input to send gradients to, there is
-    /// no graph to keep.
-    pub fn from_op_storage(storage: Storage, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
-        let requires_grad = prev.iter().any(|t| t.inner.borrow().requires_grad);
-        if !requires_grad {
-            return Self {
-                requires_grad: false,
-                ..Self::from_storage(storage, shape)
-            };
-        }
-        Self {
-            prev,
-            op: Some(op),
-            ..Self::from_storage(storage, shape)
-        }
-    }
-
-    /// Creates the result of an `Op` from f64 values, stored as
-    /// `default_dtype()`. See `from_op_storage`.
-    pub fn from_op(data: Vec<f64>, shape: &[usize], prev: Vec<Tensor>, op: Op) -> Self {
-        Self::from_op_storage(Storage::from_f64(data, default_dtype()), shape, prev, op)
-    }
-
-    /// A view of `src`: a new node that shares `src`'s storage but reads it
-    /// with its own `shape`, `stride` and `offset`. `op` tells backward how to
-    /// map this view's gradient back to `src`.
-    ///
-    /// The view requires a gradient only if `src` does.
-    pub fn view_of(
-        src: &Tensor,
-        shape: Vec<usize>,
-        stride: Vec<usize>,
-        offset: usize,
-        op: Op,
-    ) -> Self {
+    /// A view of `src`: a new tensor that shares `src`'s storage but reads it
+    /// with its own `shape`, `stride` and `offset`. It is created as a leaf;
+    /// the view op then links it to `src` with `Tensor::with_grad_fn`.
+    pub fn view_of(src: &Tensor, shape: Vec<usize>, stride: Vec<usize>, offset: usize) -> Self {
         let s = src.inner.borrow();
         Self {
             storage: s.storage.clone(),
@@ -148,8 +115,8 @@ impl TensorImpl {
             shape,
             stride,
             offset,
-            prev: vec![src.clone()],
-            op: Some(op),
+            prev: vec![],
+            grad_fn: None,
         }
     }
 

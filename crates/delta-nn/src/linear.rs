@@ -1,4 +1,4 @@
-use delta_tensor::{Tensor, linalg};
+use delta_tensor::{Tensor, matmul};
 
 use crate::{Forward, Module, Parameter};
 
@@ -29,7 +29,7 @@ impl Linear {
 impl Forward for Linear {
     /// `x @ W`, plus `b` if the layer has a bias.
     fn forward(&self, x: &Tensor) -> Tensor {
-        let y = linalg::matmul(x.clone(), self.weight.0.clone());
+        let y = matmul(x, &self.weight.0);
         match &self.bias {
             Some(bias) => y + bias.0.clone(),
             None => y,
