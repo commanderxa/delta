@@ -252,6 +252,22 @@ impl Tensor {
         self.log_with(10.0, f64::log10)
     }
 
+    pub fn sin(&self) -> Tensor {
+        functions::trig::sin(self)
+    }
+
+    pub fn cos(&self) -> Tensor {
+        functions::trig::cos(self)
+    }
+
+    pub fn tan(&self) -> Tensor {
+        functions::trig::tan(self)
+    }
+
+    pub fn sign(&self) -> Tensor {
+        functions::trig::sign(self)
+    }
+
     /// Exapnds tesnor along its dimensions.
     ///
     /// Takes new shape.

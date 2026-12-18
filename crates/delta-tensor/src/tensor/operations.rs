@@ -1,4 +1,4 @@
-use crate::{Tensor, functions};
+use crate::{Tensor, functions, kernels};
 
 /// Turns a dimension that may count from the end into an index:
 /// for a tensor with `ndim` dimensions, `-1` is the last one and
@@ -68,6 +68,30 @@ pub fn exp(tensor: &Tensor) -> Tensor {
 /// `tensor.clone().pow(n)` (that method takes the tensor by value).
 pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
     tensor.clone().pow(n)
+}
+
+pub fn deg2rad(deg: Tensor) -> Tensor {
+    functions::trig::deg2rad(deg)
+}
+
+pub fn rad2deg(rad: Tensor) -> Tensor {
+    functions::trig::rad2deg(rad)
+}
+
+pub fn sin(tensor: &Tensor) -> Tensor {
+    kernels::trig::sin(tensor)
+}
+
+pub fn cos(tensor: &Tensor) -> Tensor {
+    kernels::trig::cos(tensor)
+}
+
+pub fn tan(tensor: &Tensor) -> Tensor {
+    kernels::trig::tan(tensor)
+}
+
+pub fn sign(tensor: &Tensor) -> Tensor {
+    kernels::trig::sign(tensor)
 }
 
 /// Matrix product `a @ b`; `a` may have leading batch dimensions.

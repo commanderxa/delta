@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+
     use delta_tensor::randn;
 
     #[test]
@@ -614,6 +615,19 @@ mod tests {
         assert_eq!(x.log2().to_vec(), vec![0., 1., 3., 10.]);
         let x = delta_tensor::tensor(&[1., 10., 1000., 1e6], &[4]);
         assert_eq!(x.log10().to_vec(), vec![0., 1., 3., 6.]);
+    }
+
+    #[test]
+    fn trig() {
+        let pi = std::f64::consts::PI;
+        let x = delta_tensor::tensor(&[0., -2., 8., pi], &[4]);
+        assert_eq!(x.sin().to_vec(), vec![0., -0.9092974268256817, 0.9893582466233818, 1.2246467991473532e-16]);
+        assert_eq!(x.cos().to_vec(), vec![1., -0.4161468365471424, -0.14550003380861354, -1.]);
+
+        // TODO: tan
+
+        let x = delta_tensor::tensor(&[-1., 10., -1000., 1e6, 0.], &[5]);
+        assert_eq!(x.sign().to_vec(), vec![-1., 1., -1., 1., 1.]);
     }
 
     #[test]
