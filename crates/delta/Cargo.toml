@@ -16,7 +16,7 @@ default = []
 delta-tensor = { workspace = true }
 delta-nn = { workspace = true }
 delta-optim = { workspace = true }
-# delta-data = { workspace = true }
+delta-data = { workspace = true }
 
 [lints]
 workspace = true

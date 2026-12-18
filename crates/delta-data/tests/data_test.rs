@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use delta_tensor::data::{dataloader::Dataloader, dataset::Dataset, sample::Sample};
+    use delta_data::{dataloader::Dataloader, dataset::Dataset, sample::Sample};
 
     struct MyDataset {
         data: Vec<Sample>,

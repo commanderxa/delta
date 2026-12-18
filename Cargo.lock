@@ -55,9 +55,18 @@ dependencies = [
 name = "delta"
 version = "0.1.0"
 dependencies = [
+ "delta-data",
  "delta-nn",
  "delta-optim",
  "delta-tensor",
+]
+
+[[package]]
+name = "delta-data"
+version = "0.1.0"
+dependencies = [
+ "delta-tensor",
+ "rand 0.10.5",
 ]
 
 [[package]]

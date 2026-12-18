@@ -30,6 +30,3 @@ pub use functions::{GradFn, is_grad_enabled, no_grad};
 // pub use tensor::storage_impl::StorageRepr;
 
 // static DEFAULT_DTYPE: RwLock<DType> = RwLock::new(crate::float32);
-
-// TODO: TO REMOVE
-pub mod data;
