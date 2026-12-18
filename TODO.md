@@ -43,7 +43,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       wrappers. Then `TensorData` and `Tensor::new` can be `pub(crate)` again.
 - [x] `randn!` macro calls `delta_tensor::randn`; use `$crate::randn` so it
       works for users depending only on `delta`. (Moved to `src/macros.rs`.)
-- [ ] `delta-tensor` contains `data` (marked TODO): move to `delta-data`.
+- [x] `delta-tensor` contains `data` (marked TODO): move to `delta-data`.
 - [x] Move root `examples/` into `crates/delta/examples/` (currently not built).
       Now built by `cargo build/test`; `delta` re-exports `tensor!`/`randn!`.
 - [ ] `Linear::forward` cleanup: drop leftover `ones_shape` lines and the extra
