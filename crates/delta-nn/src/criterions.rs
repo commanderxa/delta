@@ -1,5 +1,5 @@
 use crate::functional as F;
-use delta_tensor::{Tensor, exp};
+use delta_tensor::Tensor;
 
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub enum Reduction {
@@ -97,9 +97,7 @@ impl CrossEntropyLoss {
             None => probs.clone(),
         };
 
-        let bound = logits.clone() - logits.max(Some(-1), true);
-        let lse = exp(&bound).sum(Some(-1), true).log();
-        let log_softmax = bound - lse;
+        let log_softmax = F::log_softmax(&logits, Some(-1));
         let mut l = -probs_w.clone() * log_softmax; // TODO: log_softmax(logits.clone())
 
         l = l.sum(Some(-1), false);
