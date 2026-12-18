@@ -32,20 +32,21 @@ pub fn log(a: &Tensor, base: f64, f: fn(f64) -> f64) -> Tensor {
 /// d(e^x)/dx = e^x. Recomputed from the input: saving the output itself
 /// would be an `Rc` cycle (the output owns this `GradFn`).
 struct ExpBackward {
-    x: Tensor,
+    out: Tensor,
 }
 impl GradFn for ExpBackward {
     fn name(&self) -> &'static str {
         "Exp"
     }
     fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
-        vec![Some(g.clone() * self.x.exp())]
+        vec![Some(g.clone() * self.out.clone())]
     }
 }
 
 pub fn exp(a: &Tensor) -> Tensor {
     let out = kernels::math::exp(a);
-    out.with_grad_fn(vec![a.clone()], || ExpBackward { x: a.clone() })
+    let _out = Tensor::from_vec(out.to_vec(), &out.shape());
+    out.with_grad_fn(vec![a.clone()], || ExpBackward { out: _out })
 }
 
 //    ---    //

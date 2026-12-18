@@ -35,28 +35,33 @@ pub fn relu(x: Tensor) -> Tensor {
 //    -------    //
 
 fn sigmoid_values(x: &Tensor) -> Vec<f64> {
-    x.to_vec().iter().map(|&v| 1.0 / (1.0 + (-v).exp())).collect()
+    x.to_vec()
+        .iter()
+        .map(|&v| 1.0 / (1.0 + (-v).exp()))
+        .collect()
 }
 
 /// d(sigmoid)/dx = s * (1 - s), with `s` recomputed from the input (saving
 /// the output would be an `Rc` cycle).
 struct SigmoidBackward {
-    x: Tensor,
+    out: Tensor,
 }
 impl GradFn for SigmoidBackward {
     fn name(&self) -> &'static str {
         "Sigmoid"
     }
     fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
-        let s = Tensor::from_vec(sigmoid_values(&self.x), &self.x.shape());
-        vec![Some(g.clone() * s.clone() * (1.0 - s))]
+        vec![Some(
+            g.clone() * self.out.clone() * (1.0 - self.out.clone()),
+        )]
     }
 }
 
 /// `1 / (1 + e^-x)` for every element.
 pub fn sigmoid(x: Tensor) -> Tensor {
     let out = Tensor::from_vec(sigmoid_values(&x), &x.shape());
-    out.with_grad_fn(vec![x.clone()], || SigmoidBackward { x })
+    let _out = out.clone();
+    out.with_grad_fn(vec![x.clone()], || SigmoidBackward { out: _out })
 }
 
 //    -------    //
@@ -109,14 +114,14 @@ pub fn softmax(x: Tensor, dim: isize) -> Tensor {
 /// negative one becomes 0. Panics if an index is `>= num_classes`.
 pub fn one_hot(tensor: &Tensor, num_classes: isize) -> Tensor {
     let shape = tensor.shape();
-    
+
     let mut n_cls = num_classes as usize;
     if num_classes == -1 {
         n_cls = shape.clone().into_iter().rev().collect::<Vec<usize>>()[0];
     }
 
     let data = tensor.to_vec();
-    
+
     let mut out_shape = shape;
     out_shape.extend_from_slice(&[n_cls]);
     let mut result = vec![];

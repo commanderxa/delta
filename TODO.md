@@ -27,11 +27,11 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       takes the input's last dim size); reject negative / fractional / too
       large indices with a clear message (now cast with `as usize`); return a
       tensor with `requires_grad(false)`.
-- [ ] Move the log-softmax in `CrossEntropyLoss::measure` into
+- [x] Move the log-softmax in `CrossEntropyLoss::measure` into
       `F::log_softmax(x, dim)`.
 - [ ] `linalg::cross` still uses the old one-sided expand; `Op::Cross` backward
       is `todo!()`.
-- [ ] `Op::Exp` stores its input tensor; backward can use the output
+- [x] `Op::Exp` stores its input tensor; backward can use the output
       (`grad * output`) like `Sigmoid`, and the payload can go.
 
 ## Crate structure / API
