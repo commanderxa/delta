@@ -8,10 +8,10 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 
 - [ ] `randn` draws from uniform `[0, 1)`; make it a real N(0, 1) (Box–Muller),
       and fix its doc comment.
-- [ ] Add a real `Op::Div` (`a / b` directly; backward `g / b` and `-g·a / b²`)
+- [x] Add a real `Op::Div` (`a / b` directly; backward `g / b` and `-g·a / b²`)
       instead of `a * b.pow(-1)`. Fixes the precision failures in
       `div_scalar_2d` / `div_scalar_3d`.
-- [ ] `tests::neg` compares whole tensors with the derived `PartialEq`, which
+- [x] `tests::neg` compares whole tensors with the derived `PartialEq`, which
       also compares the graph. Compare `.item()` instead; consider removing
       `PartialEq` from `Tensor`.
 - [x] `add_to_grad` adds in storage order, `sum_to_shape` returns logical order:
@@ -21,7 +21,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 - [x] `ReLU` backward assigns (`*g = ...`) into the input's grad instead of
       adding, so a ReLU input used elsewhere too loses that gradient.
 - [x] `SGD::step` ignores `maximize()` and always descends.
-- [ ] `Softmax` backward ignores the incoming gradient and only works for 1-D.
+- [x] `Softmax` backward ignores the incoming gradient and only works for 1-D.
 - [x] `CrossEntropyLoss::measure` is `todo!()` (log-softmax + pick target class).
 - [ ] `F::one_hot`: `num_classes = -1` should infer `max(index) + 1` (now it
       takes the input's last dim size); reject negative / fractional / too
@@ -86,7 +86,7 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
       `delta/__init__.py` after the star import.
 - [x] `Parameter.grad` is a method, `Tensor.grad` a property: add `#[getter]`.
 - [x] Operator error messages all say `for +`.
-- [ ] `delta.optim` leaks `name` into its namespace.
+- [x] `delta.optim` leaks `name` into its namespace.
 - [x] Add `.venv` to `crates/delta-py/.gitignore`.
 - [x] Turn the smoke test into `pytest` tests under `crates/delta-py/tests/`
       (`make py_test`). Known bugs live in `tests/test_known_issues.py` as
