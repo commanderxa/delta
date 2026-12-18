@@ -152,6 +152,27 @@ two-sided broadcasting, differentiable `cat`) are not listed here.
 6. [ ] CUDA kernels: cuBLAS matmul (from `split` commit `625e4d1`), elementwise.
 7. [ ] f16 / bf16 / f8, then Python dtype/device bindings.
 
+## Documentation
+
+- [ ] A docs website covering both APIs, hosted on GitHub Pages:
+      - One site with a shared guide (install, tensors, autograd, dtypes,
+        `Module`/`Forward`, training loop) where each example has a
+        Rust / Python tab.
+      - API reference for both: Python from the stubs (`.pyi`) and
+        docstrings, Rust from rustdoc (`cargo doc --workspace --no-deps`,
+        linked or embedded under `/rust/`; later docs.rs once published).
+      - Candidates: MkDocs Material + `mkdocstrings` (Python API, tabs
+        built in) with rustdoc served alongside; or Sphinx + `autodoc`
+        (as Polars does); or mdBook for the guide (as PyO3 does) plus both
+        references. Pick one generator, not two.
+      - Build and deploy in CI on push to `master`; also build on PRs so
+        broken docs fail CI. Run the guide's code blocks (Rust doctests /
+        `pytest --doctest-glob`) so examples cannot drift like the old
+        root `examples/` did.
+      - Prerequisite: docstrings on the Python bindings (pyo3 `///` doc
+        comments become `__doc__`) and up-to-date `.pyi` stubs (the root
+        stub is still partly stale).
+
 ## Serialization / interop
 
 - [ ] **safetensors**: save and load model weights with the

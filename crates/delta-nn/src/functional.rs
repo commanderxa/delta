@@ -129,3 +129,10 @@ pub fn one_hot(tensor: &Tensor, num_classes: isize) -> Tensor {
     let inner = TensorImpl::new(result, &out_shape);
     Tensor::new(inner)
 }
+
+pub fn log_softmax(a: &Tensor, dim: Option<isize>) -> Tensor {
+    let bound = a.clone() - a.max(dim, true);
+    let mut lse = Tensor::exp(&bound).sum(dim, true);
+    lse = lse.log();
+    bound - lse
+}
