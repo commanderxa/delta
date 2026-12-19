@@ -183,3 +183,23 @@ def test_one_hot():
     out = F.one_hot(delta.tensor([2.0, 0.0]), 3)
     assert out.shape == [2, 3]
     assert values(out) == [0.0, 0.0, 1.0, 1.0, 0.0, 0.0]
+
+
+def test_log_softmax_matches_log_of_softmax():
+    x = delta.tensor([[1.0, 2.0, 3.0], [-1.0, 0.0, 4.0]])
+    want = [math.log(v) for v in values(F.softmax(x, -1))]
+    assert values(delta.log_softmax(x)) == pytest.approx(want)
+
+
+def test_log_softmax_dim0_and_large_logits():
+    out = values(delta.log_softmax(delta.tensor([1000.0, 0.0]), 0))
+    assert out == pytest.approx([0.0, -1000.0])
+
+
+def test_log_softmax_gradient():
+    # d(sum(w * log_softmax(x)))/dx = w - softmax(x) * sum(w)
+    x = delta.tensor([1.0, 2.0, 3.0])
+    w = delta.tensor([1.0, 0.0, 0.0])
+    (delta.log_softmax(x, 0) * w).sum().backward()
+    s = values(F.softmax(delta.tensor([1.0, 2.0, 3.0]), 0))
+    assert x.grad == pytest.approx([1 - s[0], -s[1], -s[2]])

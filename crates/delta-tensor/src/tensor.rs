@@ -183,6 +183,30 @@ impl Tensor {
         functions::aggregation::cat(tensors, dim)
     }
 
+    /// How many `Tensor` handles (including graph nodes' `prev` lists) point
+    /// at this node. Only for tests that check a graph is freed: a node that
+    /// leaked through an `Rc` cycle keeps its inputs' counts above 1.
+    #[doc(hidden)]
+    pub fn ref_count(&self) -> usize {
+        std::rc::Rc::strong_count(&self.inner)
+    }
+
+    /// A tensor that shares this tensor's storage and layout but is cut out
+    /// of the graph: no `grad_fn`, no `prev`, `requires_grad = false`. Like
+    /// PyTorch's `detach()`. Nothing is copied, so a later `set_data` on
+    /// one is seen by the other.
+    ///
+    /// A `GradFn` that needs its op's output saves `out.detach()`: the
+    /// detached node does not point back at the output, so there is no
+    /// `Rc` cycle (saving `out.clone()` would be one: the same node).
+    pub fn detach(&self) -> Tensor {
+        let (shape, stride, offset) = self.layout();
+        Tensor::new(TensorImpl {
+            requires_grad: false,
+            ..TensorImpl::view_of(self, shape, stride, offset)
+        })
+    }
+
     /// Shape, stride and offset of this tensor, in one borrow.
     pub(crate) fn layout(&self) -> (Vec<usize>, Vec<usize>, usize) {
         let t = self.inner.borrow();
@@ -250,6 +274,27 @@ impl Tensor {
 
     pub fn log10(&self) -> Tensor {
         self.log_with(10.0, f64::log10)
+    }
+
+    /// Sine of every element (in radians).
+    pub fn sin(&self) -> Tensor {
+        functions::trig::sin(self)
+    }
+
+    /// Cosine of every element (in radians).
+    pub fn cos(&self) -> Tensor {
+        functions::trig::cos(self)
+    }
+
+    /// Tangent of every element (in radians).
+    pub fn tan(&self) -> Tensor {
+        functions::trig::tan(self)
+    }
+
+    /// `-1`, `0` or `1` by the sign of every element, as in PyTorch
+    /// (`sign(0) = 0`, `NaN` stays `NaN`). Its gradient is zero.
+    pub fn sign(&self) -> Tensor {
+        functions::trig::sign(self)
     }
 
     /// Exapnds tesnor along its dimensions.

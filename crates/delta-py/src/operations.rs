@@ -1,4 +1,5 @@
 use delta::Tensor;
+use delta::nn::functional as F;
 use pyo3::prelude::*;
 
 use crate::tensor::PyTensor;
@@ -12,6 +13,7 @@ pub fn register_submodule(_: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResu
     parent.add_function(wrap_pyfunction!(log, parent)?)?;
     parent.add_function(wrap_pyfunction!(pow, parent)?)?;
     parent.add_function(wrap_pyfunction!(cat, parent)?)?;
+    parent.add_function(wrap_pyfunction!(log_softmax, parent)?)?;
     Ok(())
 }
 
@@ -74,5 +76,13 @@ pub fn cat(tensors: Vec<PyRef<'_, PyTensor>>, dim: isize) -> PyTensor {
     let rust_tensors: Vec<Tensor> = tensors.iter().map(|t| t.inner.clone()).collect();
     PyTensor {
         inner: Tensor::cat(&rust_tensors, dim),
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (input, dim=-1))]
+pub fn log_softmax(input: PyRef<'_, PyTensor>, dim: Option<isize>) -> PyTensor {
+    PyTensor {
+        inner: F::log_softmax(&input.inner, dim),
     }
 }

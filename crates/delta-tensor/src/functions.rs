@@ -10,6 +10,7 @@ pub mod aggregation;
 pub mod arithmetic;
 pub mod math;
 pub mod product;
+pub mod trig;
 pub mod view;
 
 use std::{cell::Cell, fmt};
@@ -95,26 +96,4 @@ pub(crate) fn unreduce(grad: &Tensor, input_shape: &[usize], dim: Option<usize>)
         }
     };
     grad.reshape(&kept).expand(input_shape)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::rc::Rc;
-
-    use crate::tensor;
-
-    /// A `GradFn` that saved its own output would be an `Rc` cycle: the
-    /// graph would never be freed. Dropping the output must free every
-    /// node, so the leaf is the last owner of itself again.
-    #[test]
-    fn graph_is_freed_when_the_output_is_dropped() {
-        let a = tensor(&[1., 2.], &[2]);
-        let y = (a.exp() * a.clone()).log().sum(None, false);
-        let node = Rc::downgrade(&y.inner);
-        assert!(Rc::strong_count(&a.inner) > 1, "the graph should hold `a`");
-        y.backward();
-        drop(y);
-        assert!(node.upgrade().is_none(), "the output node leaked");
-        assert_eq!(Rc::strong_count(&a.inner), 1, "the graph leaked");
-    }
 }

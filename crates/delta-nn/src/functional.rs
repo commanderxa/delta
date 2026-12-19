@@ -35,28 +35,34 @@ pub fn relu(x: Tensor) -> Tensor {
 //    -------    //
 
 fn sigmoid_values(x: &Tensor) -> Vec<f64> {
-    x.to_vec().iter().map(|&v| 1.0 / (1.0 + (-v).exp())).collect()
+    x.to_vec()
+        .iter()
+        .map(|&v| 1.0 / (1.0 + (-v).exp()))
+        .collect()
 }
 
-/// d(sigmoid)/dx = s * (1 - s), with `s` recomputed from the input (saving
-/// the output would be an `Rc` cycle).
+/// d(sigmoid)/dx = s * (1 - s), where `s` is the output. It is saved
+/// detached: `out.clone()` would be the output node itself, which owns this
+/// `GradFn`, so the graph would be an `Rc` cycle and never freed.
 struct SigmoidBackward {
-    x: Tensor,
+    out: Tensor,
 }
 impl GradFn for SigmoidBackward {
     fn name(&self) -> &'static str {
         "Sigmoid"
     }
     fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
-        let s = Tensor::from_vec(sigmoid_values(&self.x), &self.x.shape());
-        vec![Some(g.clone() * s.clone() * (1.0 - s))]
+        vec![Some(
+            g.clone() * self.out.clone() * (1.0 - self.out.clone()),
+        )]
     }
 }
 
 /// `1 / (1 + e^-x)` for every element.
 pub fn sigmoid(x: Tensor) -> Tensor {
     let out = Tensor::from_vec(sigmoid_values(&x), &x.shape());
-    out.with_grad_fn(vec![x.clone()], || SigmoidBackward { x })
+    let saved = out.detach(); // shares the storage, no graph
+    out.with_grad_fn(vec![x.clone()], || SigmoidBackward { out: saved })
 }
 
 //    -------    //
@@ -109,14 +115,14 @@ pub fn softmax(x: Tensor, dim: isize) -> Tensor {
 /// negative one becomes 0. Panics if an index is `>= num_classes`.
 pub fn one_hot(tensor: &Tensor, num_classes: isize) -> Tensor {
     let shape = tensor.shape();
-    
+
     let mut n_cls = num_classes as usize;
     if num_classes == -1 {
         n_cls = shape.clone().into_iter().rev().collect::<Vec<usize>>()[0];
     }
 
     let data = tensor.to_vec();
-    
+
     let mut out_shape = shape;
     out_shape.extend_from_slice(&[n_cls]);
     let mut result = vec![];
@@ -128,4 +134,17 @@ pub fn one_hot(tensor: &Tensor, num_classes: isize) -> Tensor {
 
     let inner = TensorImpl::new(result, &out_shape);
     Tensor::new(inner)
+}
+
+/// `log(softmax(x))` along `dim` (all elements for `None`), computed as
+/// `(x - m) - log(sum(e^(x - m)))` with `m` the maximum. That is stable:
+/// no `exp` overflows, and no `log` of a tiny softmax value underflows to
+/// `-inf`, which `softmax(x).log()` would give for very negative logits.
+///
+/// `m` only shifts the values and the result does not depend on it, so it
+/// is detached: no gradient is computed through the `max`.
+pub fn log_softmax(a: &Tensor, dim: Option<isize>) -> Tensor {
+    let shifted = a.clone() - a.max(dim, true).detach();
+    let lse = shifted.exp().sum(dim, true).log();
+    shifted - lse
 }

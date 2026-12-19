@@ -59,6 +59,11 @@ impl<T> Dataloader<T> {
         })))
     }
 
+    // TODO
+    // pub fn dataset(&self) -> Box<dyn Dataset<T>> {
+    //     self.0.borrow().dataset
+    // }
+
     /// Get batch size
     pub fn batch_size(&self) -> usize {
         self.0.borrow().batch_size

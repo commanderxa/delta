@@ -616,6 +616,69 @@ mod tests {
         assert_eq!(x.log10().to_vec(), vec![0., 1., 3., 6.]);
     }
 
+    // ── trig ─────────────────────────────────────────────────────────────
+    // `assert_close` (above): libm results can differ in the last bits
+    // between platforms, so trig values are not compared exactly.
+
+    #[test]
+    fn trig() {
+        use std::f64::consts::PI;
+        let x = delta_tensor::tensor(&[0., -2., 8., PI], &[4]);
+        let want_sin = [0f64, -2., 8., PI].map(f64::sin);
+        let want_cos = [0f64, -2., 8., PI].map(f64::cos);
+        let want_tan = [0f64, -2., 8., PI].map(f64::tan);
+        assert_close(&x.sin().to_vec(), &want_sin);
+        assert_close(&x.cos().to_vec(), &want_cos);
+        assert_close(&x.tan().to_vec(), &want_tan);
+        // a few known values
+        assert_close(&x.sin().to_vec()[..1], &[0.]);
+        assert_close(&x.cos().to_vec()[3..], &[-1.]);
+        // the free functions give the same values as the methods
+        assert_eq!(delta_tensor::sin(&x).to_vec(), x.sin().to_vec());
+        assert_eq!(delta_tensor::cos(&x).to_vec(), x.cos().to_vec());
+        assert_eq!(delta_tensor::tan(&x).to_vec(), x.tan().to_vec());
+    }
+
+    #[test]
+    fn trig_keeps_shape() {
+        let x = delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]);
+        assert_eq!(x.sin().shape(), vec![2, 3]);
+        assert_eq!(x.t().cos().shape(), vec![3, 2]);
+        // a transposed input is read in logical order
+        assert_eq!(x.t().tan().to_vec(), x.tan().t().to_vec());
+    }
+
+    #[test]
+    fn sign() {
+        let x = delta_tensor::tensor(&[-1., 10., -1000., 1e6, 0., -0., -1e-300], &[7]);
+        // sign(0) = 0 for both zeros, as in PyTorch (f64::signum gives ±1)
+        assert_eq!(x.sign().to_vec(), vec![-1., 1., -1., 1., 0., 0., -1.]);
+        assert_eq!(delta_tensor::sign(&x).to_vec(), x.sign().to_vec());
+    }
+
+    #[test]
+    fn sign_keeps_nan() {
+        let x = delta_tensor::tensor(&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY], &[3]);
+        let s = x.sign().to_vec();
+        assert!(s[0].is_nan());
+        assert_eq!(&s[1..], &[1., -1.]);
+    }
+
+    #[test]
+    fn deg2rad_rad2deg() {
+        use std::f64::consts::PI;
+        let deg = delta_tensor::tensor(&[0., 90., 180., -360.], &[4]);
+        assert_close(
+            &delta_tensor::deg2rad(&deg).to_vec(),
+            &[0., PI / 2., PI, -2. * PI],
+        );
+        // round trip
+        assert_close(
+            &delta_tensor::rad2deg(&delta_tensor::deg2rad(&deg)).to_vec(),
+            &deg.to_vec(),
+        );
+    }
+
     #[test]
     fn log_keeps_shape() {
         let x = delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]);

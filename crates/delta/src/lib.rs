@@ -21,8 +21,11 @@ pub use delta_tensor::tensor::init::*;
 // macros: `delta::tensor!` / `delta::randn!`. A `use` brings every item of
 // that name, so this also (re-)exports the functions `tensor` / `randn` and
 // the module `delta::tensor`.
-pub use delta_tensor::{randn, tensor};
 pub use delta_tensor::tensor::operations::*;
+pub use delta_tensor::{randn, tensor};
 
 // autograd
 pub use delta_tensor::{GradFn, is_grad_enabled, no_grad};
+
+// dataset
+pub use delta_data as data;

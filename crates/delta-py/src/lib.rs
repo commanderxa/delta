@@ -18,5 +18,6 @@ fn _delta(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     optim::register_submodule(_py, m)?;
     tensor::register_submodule(_py, m)?;
     tensor_init::register_submodule(_py, m)?;
+    // data::register_submodule(_py, m)?;
     Ok(())
 }

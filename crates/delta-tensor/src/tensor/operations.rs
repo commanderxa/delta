@@ -70,6 +70,39 @@ pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
     tensor.clone().pow(n)
 }
 
+/// Degrees to radians: `x * pi / 180`.
+pub fn deg2rad(deg: &Tensor) -> Tensor {
+    functions::trig::deg2rad(deg)
+}
+
+/// Radians to degrees: `x * 180 / pi`.
+pub fn rad2deg(rad: &Tensor) -> Tensor {
+    functions::trig::rad2deg(rad)
+}
+
+// Free-function forms of the methods. They must call `functions`, not
+// `kernels`: a kernel only computes values and records no graph.
+
+/// Same as `tensor.sin()`.
+pub fn sin(tensor: &Tensor) -> Tensor {
+    tensor.sin()
+}
+
+/// Same as `tensor.cos()`.
+pub fn cos(tensor: &Tensor) -> Tensor {
+    tensor.cos()
+}
+
+/// Same as `tensor.tan()`.
+pub fn tan(tensor: &Tensor) -> Tensor {
+    tensor.tan()
+}
+
+/// Same as `tensor.sign()`.
+pub fn sign(tensor: &Tensor) -> Tensor {
+    tensor.sign()
+}
+
 /// Matrix product `a @ b`; `a` may have leading batch dimensions.
 pub fn matmul(a: &Tensor, b: &Tensor) -> Tensor {
     functions::product::matmul(a, b)

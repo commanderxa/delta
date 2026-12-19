@@ -1,5 +1,3 @@
-use std::f64::consts::E;
-
 use crate::{Tensor, tensor::impl_::TensorImpl};
 
 pub fn log(tensor: &Tensor, f: fn(f64) -> f64) -> Tensor {
@@ -11,7 +9,7 @@ pub fn log(tensor: &Tensor, f: fn(f64) -> f64) -> Tensor {
 pub fn exp(tensor: &Tensor) -> Tensor {
     let mut data = tensor.to_vec();
     for item in data.iter_mut() {
-        *item = E.powf(*item);
+        *item = item.exp(); // more accurate than E.powf(x)
     }
     let inner = TensorImpl::from_vec(data, &tensor.shape());
     Tensor::new(inner)
