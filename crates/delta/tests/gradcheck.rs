@@ -630,3 +630,72 @@ fn cat_three_dim0() {
         ],
     );
 }
+
+// ------------------------------------------------------------ trig, sign
+
+#[test]
+fn sin() {
+    gradcheck(|x| x[0].sin(), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn cos() {
+    gradcheck(|x| x[0].cos(), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn tan() {
+    // away from the poles at ±pi/2
+    gradcheck(|x| x[0].tan(), &[input(&[0.3, -1.2, 0.9, 1.4, -0.1, 0.], &[2, 3])]);
+}
+
+#[test]
+fn sin_free_function_of_transpose() {
+    gradcheck(|x| delta_tensor::sin(&x[0].t()), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn sign_has_zero_gradient() {
+    // inputs away from 0, where sign is flat
+    gradcheck(|x| x[0].sign() * x[0].clone(), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn deg2rad_rad2deg() {
+    gradcheck(
+        |x| delta_tensor::deg2rad(&x[0]) * delta_tensor::rad2deg(&x[1]),
+        &[input(&[30., -45., 90.], &[3]), input(&[0.5, 1., -2.], &[3])],
+    );
+}
+
+// ------------------------------------------------------------ log_softmax
+
+#[test]
+fn log_softmax_last_dim() {
+    gradcheck(|x| F::log_softmax(&x[0], Some(-1)), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn log_softmax_dim0() {
+    gradcheck(|x| F::log_softmax(&x[0], Some(0)), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn log_softmax_all() {
+    gradcheck(|x| F::log_softmax(&x[0], None), &[input(&M23, &[2, 3])]);
+}
+
+#[test]
+fn sigmoid_of_product() {
+    // sigmoid saves its output: check the chain through it as well
+    gradcheck(
+        |x| F::sigmoid(x[0].clone() * x[1].clone()),
+        &[input(&M23, &[2, 3]), input(&[0.5, -1., 2.], &[3])],
+    );
+}
+
+#[test]
+fn exp_twice() {
+    // exp saves its output: exp(exp(x)) uses two saved outputs
+    gradcheck(|x| x[0].exp().exp(), &[input(&[0.1, -0.5, 0.3], &[3])]);
+}

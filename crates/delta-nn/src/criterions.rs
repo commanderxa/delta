@@ -98,7 +98,7 @@ impl CrossEntropyLoss {
         };
 
         let log_softmax = F::log_softmax(&logits, Some(-1));
-        let mut l = -probs_w.clone() * log_softmax; // TODO: log_softmax(logits.clone())
+        let mut l = -probs_w.clone() * log_softmax;
 
         l = l.sum(Some(-1), false);
         match self.reduction {

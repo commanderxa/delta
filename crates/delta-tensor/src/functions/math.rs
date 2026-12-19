@@ -29,8 +29,9 @@ pub fn log(a: &Tensor, base: f64, f: fn(f64) -> f64) -> Tensor {
 //    EXP    //
 //    ---    //
 
-/// d(e^x)/dx = e^x. Recomputed from the input: saving the output itself
-/// would be an `Rc` cycle (the output owns this `GradFn`).
+/// d(e^x)/dx = e^x, which is the output: it is saved instead of being
+/// recomputed. Saved detached (shares the storage, no graph): the output
+/// itself owns this `GradFn`, so saving it would be an `Rc` cycle.
 struct ExpBackward {
     out: Tensor,
 }
@@ -45,8 +46,8 @@ impl GradFn for ExpBackward {
 
 pub fn exp(a: &Tensor) -> Tensor {
     let out = kernels::math::exp(a);
-    let _out = Tensor::from_vec(out.to_vec(), &out.shape());
-    out.with_grad_fn(vec![a.clone()], || ExpBackward { out: _out })
+    let saved = out.detach(); // no copy of the data
+    out.with_grad_fn(vec![a.clone()], || ExpBackward { out: saved })
 }
 
 //    ---    //

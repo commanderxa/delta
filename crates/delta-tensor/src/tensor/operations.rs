@@ -1,4 +1,4 @@
-use crate::{Tensor, functions, kernels};
+use crate::{Tensor, functions};
 
 /// Turns a dimension that may count from the end into an index:
 /// for a tensor with `ndim` dimensions, `-1` is the last one and
@@ -70,28 +70,37 @@ pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
     tensor.clone().pow(n)
 }
 
-pub fn deg2rad(deg: Tensor) -> Tensor {
+/// Degrees to radians: `x * pi / 180`.
+pub fn deg2rad(deg: &Tensor) -> Tensor {
     functions::trig::deg2rad(deg)
 }
 
-pub fn rad2deg(rad: Tensor) -> Tensor {
+/// Radians to degrees: `x * 180 / pi`.
+pub fn rad2deg(rad: &Tensor) -> Tensor {
     functions::trig::rad2deg(rad)
 }
 
+// Free-function forms of the methods. They must call `functions`, not
+// `kernels`: a kernel only computes values and records no graph.
+
+/// Same as `tensor.sin()`.
 pub fn sin(tensor: &Tensor) -> Tensor {
-    kernels::trig::sin(tensor)
+    tensor.sin()
 }
 
+/// Same as `tensor.cos()`.
 pub fn cos(tensor: &Tensor) -> Tensor {
-    kernels::trig::cos(tensor)
+    tensor.cos()
 }
 
+/// Same as `tensor.tan()`.
 pub fn tan(tensor: &Tensor) -> Tensor {
-    kernels::trig::tan(tensor)
+    tensor.tan()
 }
 
+/// Same as `tensor.sign()`.
 pub fn sign(tensor: &Tensor) -> Tensor {
-    kernels::trig::sign(tensor)
+    tensor.sign()
 }
 
 /// Matrix product `a @ b`; `a` may have leading batch dimensions.
