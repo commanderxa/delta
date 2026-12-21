@@ -31,7 +31,7 @@ impl PySGD {
         self.inner.is_maximize()
     }
 
-    fn step(&self) {
+    fn step(&mut self) {
         self.inner.step();
     }
 

@@ -57,7 +57,7 @@ pub fn exp(input: PyRef<'_, PyTensor>) -> PyTensor {
 }
 
 #[pyfunction]
-pub fn pow(input: PyRef<'_, PyTensor>, exponent: i32) -> PyTensor {
+pub fn pow(input: PyRef<'_, PyTensor>, exponent: f64) -> PyTensor {
     PyTensor {
         inner: input.inner.clone().pow(exponent),
     }

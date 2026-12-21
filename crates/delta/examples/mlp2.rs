@@ -1,17 +1,16 @@
 use delta::{
     Tensor,
     nn::{Forward, Linear, MSELoss, Module},
-    optim::{Optim, SGD},
+    optim::{Adam, Optim},
 };
-use delta_optim::{Adagrad, Adam, LION};
 
 fn main() {
     let epochs = 20;
     let criterion = MSELoss::default();
     let mlp = MLP::new([1, 1]);
-    // let mut optim = SGD::new(mlp.parameters(), 1e-2);
-    let mut optim = Adam::new(mlp.parameters(), 1e-3, (0.99, 0.99));
-    // let mut optim = Adagrad::new(mlp.parameters(), 1e-1);
+    // other choices: SGD::new(mlp.parameters(), 1e-2),
+    // Adagrad::new(mlp.parameters(), 1e-1), LION::new(mlp.parameters(), 1e-2, (0.9, 0.99))
+    let mut optim = Adam::new(mlp.parameters(), 1e-1, (0.9, 0.999));
 
     let data = vec![
         delta::tensor(&[1.], &[1, 1]),
@@ -64,7 +63,7 @@ fn main() {
         }
         println!(
             "Epoch: {epoch}/{epochs} | loss: {:.10}",
-            (losses / (epochs as f64 * 2.))
+            (losses / data.len() as f64)
         );
     }
 

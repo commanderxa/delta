@@ -5,11 +5,23 @@ use crate::{build_momentum, nn::Parameter};
 use super::Optim;
 
 /// # Adagrad algorithm
+///
+/// Each element gets its own learning rate, which shrinks as that element
+/// keeps receiving large gradients (Duchi et al., 2011):
+///
+/// ```text
+/// s = s + g²
+/// p = p - lr · g / (√s + ε)
+/// ```
+///
+/// Same as PyTorch's `Adagrad` with `lr_decay = 0`, `weight_decay = 0`,
+/// `initial_accumulator_value = 0` and `eps = 1e-10`.
 #[derive(Clone)]
 pub struct Adagrad {
     parameters: Vec<Parameter>,
     lr: f64,
-    momentum: Vec<Tensor>,
+    /// `s`: the running sum of squared gradients, one per parameter.
+    sum_sq: Vec<Tensor>,
     maximize: bool,
     epsilon: f64,
 }
@@ -28,13 +40,13 @@ impl Adagrad {
     }
 
     pub fn new(parameters: Vec<Parameter>, lr: f64) -> Self {
-        let momentum = build_momentum(parameters.clone());
+        let sum_sq = build_momentum(&parameters);
         Self {
             parameters,
             lr,
-            momentum,
+            sum_sq,
             maximize: false,
-            epsilon: 1e-8,
+            epsilon: 1e-10,
         }
     }
 
@@ -60,17 +72,19 @@ impl Optim for Adagrad {
             let Some(grad) = self.parameters[i].grad() else {
                 continue;
             };
-            self.momentum[i] += grad.clone().pow(2.);
+            // s = s + g²
+            self.sum_sq[i] += grad.clone() * grad.clone();
+            // p = p ∓ lr · g / (√s + ε)
             let new_parameters = self.parameters[i].detach()
-                + (d * self.lr) / (self.momentum[i].clone().sqrt() + self.epsilon) * grad;
+                + (d * self.lr) * grad / (self.sum_sq[i].clone().sqrt() + self.epsilon);
             self.parameters[i].set_data(new_parameters.to_vec());
         }
     }
 
     fn zero_grad(&self) {
-        for i in 0..self.parameters.len() {
-            // drop the gradients, like PyTorch's default `set_to_none=True`
-            self.parameters[i].zero_grad(true);
+        // drop the gradients, like PyTorch's default `set_to_none=True`
+        for p in &self.parameters {
+            p.zero_grad(true);
         }
     }
 

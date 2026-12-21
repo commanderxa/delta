@@ -126,17 +126,27 @@ fn div() {
 
 #[test]
 fn pow_2() {
-    gradcheck(|x| x[0].clone().pow(2), &[input(&[1.5, -2., 3.], &[3])]);
+    gradcheck(|x| x[0].clone().pow(2.), &[input(&[1.5, -2., 3.], &[3])]);
 }
 
 #[test]
 fn pow_3() {
-    gradcheck(|x| x[0].clone().pow(3), &[input(&[1.5, -2., 0.7], &[3])]);
+    gradcheck(|x| x[0].clone().pow(3.), &[input(&[1.5, -2., 0.7], &[3])]);
 }
 
 #[test]
 fn pow_neg_1() {
-    gradcheck(|x| x[0].clone().pow(-1), &[input(&[1.5, -2., 0.7], &[3])]);
+    gradcheck(|x| x[0].clone().pow(-1.), &[input(&[1.5, -2., 0.7], &[3])]);
+}
+
+#[test]
+fn pow_fractional() {
+    gradcheck(|x| x[0].clone().pow(1.5), &[input(&[1.5, 2., 0.7], &[3])]);
+}
+
+#[test]
+fn sqrt() {
+    gradcheck(|x| x[0].clone().sqrt(), &[input(&[1.5, 4., 0.7], &[3])]);
 }
 
 #[test]

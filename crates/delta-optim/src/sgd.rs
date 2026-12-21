@@ -65,9 +65,9 @@ impl Optim for SGD {
     }
 
     fn zero_grad(&self) {
-        for i in 0..self.parameters.len() {
-            // drop the gradients, like PyTorch's default `set_to_none=True`
-            self.parameters[i].zero_grad(true);
+        // drop the gradients, like PyTorch's default `set_to_none=True`
+        for p in &self.parameters {
+            p.zero_grad(true);
         }
     }
 

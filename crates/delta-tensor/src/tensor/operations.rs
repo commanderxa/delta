@@ -64,12 +64,13 @@ pub fn exp(tensor: &Tensor) -> Tensor {
     tensor.exp()
 }
 
-/// `x^n` for every element, with an integer exponent `n`. Same as
+/// `x^n` for every element (`n` may be fractional). Same as
 /// `tensor.clone().pow(n)` (that method takes the tensor by value).
 pub fn pow(tensor: &Tensor, n: f64) -> Tensor {
     tensor.clone().pow(n)
 }
 
+/// Square root of every element. Same as `tensor.clone().sqrt()`.
 pub fn sqrt(tensor: &Tensor) -> Tensor {
     tensor.clone().sqrt()
 }
