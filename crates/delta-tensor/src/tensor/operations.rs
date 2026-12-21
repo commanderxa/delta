@@ -66,8 +66,12 @@ pub fn exp(tensor: &Tensor) -> Tensor {
 
 /// `x^n` for every element, with an integer exponent `n`. Same as
 /// `tensor.clone().pow(n)` (that method takes the tensor by value).
-pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
+pub fn pow(tensor: &Tensor, n: f64) -> Tensor {
     tensor.clone().pow(n)
+}
+
+pub fn sqrt(tensor: &Tensor) -> Tensor {
+    tensor.clone().sqrt()
 }
 
 /// Degrees to radians: `x * pi / 180`.

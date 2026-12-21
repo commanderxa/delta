@@ -20,7 +20,7 @@ impl MSELoss {
     }
 
     pub fn measure(&self, input: Tensor, target: Tensor) -> Tensor {
-        let sq = (input - target).pow(2);
+        let sq = (input - target).pow(2.);
         match self.reduction {
             Some(Reduction::MEAN) => sq.mean(None, false),
             Some(Reduction::SUM) => sq.sum(None, false),

@@ -57,18 +57,18 @@ pub fn exp(a: &Tensor) -> Tensor {
 /// d(x^n)/dx = n * x^(n-1)
 struct PowBackward {
     x: Tensor,
-    n: i32,
+    n: f64,
 }
 impl GradFn for PowBackward {
     fn name(&self) -> &'static str {
         "Pow"
     }
     fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
-        vec![Some(g.clone() * self.n * self.x.clone().pow(self.n - 1))]
+        vec![Some(g.clone() * self.n * self.x.clone().pow(self.n - 1.))]
     }
 }
 
-pub fn pow(a: &Tensor, n: i32) -> Tensor {
+pub fn pow(a: &Tensor, n: f64) -> Tensor {
     let out = kernels::math::pow(a, n);
     out.with_grad_fn(vec![a.clone()], || PowBackward { x: a.clone(), n })
 }

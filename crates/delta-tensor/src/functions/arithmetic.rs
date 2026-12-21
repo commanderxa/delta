@@ -112,7 +112,7 @@ impl GradFn for DivBackward {
         vec![
             Some(sum_to_shape(g.clone() / b.clone(), &a.shape())),
             Some(sum_to_shape(
-                -(g.clone() * a) / b.clone().pow(2),
+                -(g.clone() * a) / b.clone().pow(2.),
                 &b.shape(),
             )),
         ]

@@ -52,25 +52,15 @@ impl SGD {
 }
 
 impl Optim for SGD {
-    fn step(&self) {
+    fn step(&mut self) {
         let d = self.direction();
         for i in 0..self.parameters.len() {
             // no gradient (unused or frozen parameter): leave it unchanged
             let Some(grad) = self.parameters[i].grad() else {
                 continue;
             };
-            let data: Vec<f64> = grad
-                .to_vec()
-                .iter()
-                .zip(self.parameters[i].to_vec())
-                .map(|(a, b)| {
-                    // w_i = w_(i-1) ± lr * grad   (- to minimize, + to maximize)
-                    // b = w(i-1)
-                    // a = grad
-                    b + d * self.lr * a
-                })
-                .collect();
-            self.parameters[i].set_data(data);
+            let new_parameters = self.parameters[i].detach() + d * self.lr * grad;
+            self.parameters[i].set_data(new_parameters.to_vec());
         }
     }
 

@@ -329,8 +329,12 @@ impl Tensor {
     ///
     /// Accepts `n` integer in which the `Tensor` will be powered.
     ///
-    pub fn pow(self, n: i32) -> Tensor {
+    pub fn pow(self, n: f64) -> Tensor {
         functions::math::pow(&self, n)
+    }
+
+    pub fn sqrt(self) -> Tensor {
+        self.pow(0.5)
     }
 
     /// Turns an op's freshly computed result (a leaf from a kernel) into a

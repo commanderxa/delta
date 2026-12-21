@@ -8,7 +8,7 @@ fn main() {
     let epochs = 1000;
     let criterion = MSELoss::default();
     let mlp = MLP::new([2, 1]);
-    let optim = SGD::new(mlp.parameters(), 1e-1);
+    let mut optim = SGD::new(mlp.parameters(), 1e-1);
 
     let data = vec![
         delta::tensor(&[9., 3.], &[2]),

@@ -3,12 +3,15 @@ use delta::{
     nn::{Forward, Linear, MSELoss, Module},
     optim::{Optim, SGD},
 };
+use delta_optim::{Adagrad, Adam, LION};
 
 fn main() {
-    let epochs = 10;
+    let epochs = 20;
     let criterion = MSELoss::default();
     let mlp = MLP::new([1, 1]);
-    let optim = SGD::new(mlp.parameters(), 1e-2);
+    // let mut optim = SGD::new(mlp.parameters(), 1e-2);
+    let mut optim = Adam::new(mlp.parameters(), 1e-3, (0.99, 0.99));
+    // let mut optim = Adagrad::new(mlp.parameters(), 1e-1);
 
     let data = vec![
         delta::tensor(&[1.], &[1, 1]),

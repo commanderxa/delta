@@ -60,7 +60,7 @@ impl GradFn for TanBackward {
     }
     fn backward(&self, g: &Tensor) -> Vec<Option<Tensor>> {
         let cos = kernels::trig::cos(&self.x);
-        vec![Some(g.clone() / cos.pow(2))]
+        vec![Some(g.clone() / cos.pow(2.))]
     }
 }
 
