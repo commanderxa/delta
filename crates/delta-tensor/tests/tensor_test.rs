@@ -169,7 +169,26 @@ mod tests {
     fn pow() {
         let a = delta_tensor::tensor(&[0., 1., 2., 3., 4., 5.], &[2, 3]);
         let b = delta_tensor::tensor(&[0., 1., 4., 9., 16., 25.], &[2, 3]);
-        assert_eq!(a.pow(2).to_vec(), b.to_vec(), "Pow is wrong");
+        assert_eq!(a.pow(2.).to_vec(), b.to_vec(), "Pow is wrong");
+    }
+
+    #[test]
+    fn pow_fractional_and_negative_base() {
+        let a = delta_tensor::tensor(&[4., 8., -2.], &[3]);
+        assert_close(&a.clone().pow(1.5).to_vec()[..2], &[8., 8f64.powf(1.5)]);
+        // an integer-valued exponent works on a negative base...
+        assert_eq!(a.clone().pow(3.).to_vec()[2], -8.);
+        // ...a fractional one gives NaN there, like f64::powf
+        assert!(a.pow(0.5).to_vec()[2].is_nan());
+    }
+
+    #[test]
+    fn sqrt() {
+        let a = delta_tensor::tensor(&[0., 1., 4., 2.25], &[2, 2]);
+        let want = [0., 1., 2., 1.5];
+        assert_eq!(a.clone().sqrt().to_vec(), want);
+        assert_eq!(delta_tensor::sqrt(&a).to_vec(), want);
+        assert_eq!(a.sqrt().shape(), vec![2, 2]);
     }
 
     #[test]

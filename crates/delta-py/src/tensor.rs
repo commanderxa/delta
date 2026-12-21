@@ -140,14 +140,14 @@ impl PyTensor {
         }
     }
 
-    /// `x ** n` for an integer exponent.
-    fn pow(&self, n: i32) -> Self {
+    /// `x ** n`; `n` may be fractional (`x ** 0.5` is the square root).
+    fn pow(&self, n: f64) -> Self {
         Self {
             inner: self.inner.clone().pow(n),
         }
     }
 
-    fn __pow__(&self, n: i32, _modulo: Option<Py<PyAny>>) -> Self {
+    fn __pow__(&self, n: f64, _modulo: Option<Py<PyAny>>) -> Self {
         self.pow(n)
     }
 
@@ -245,7 +245,7 @@ impl PyTensor {
     /// `other / self`, for a number `other` (see `__rsub__`).
     fn __rtruediv__(&self, other: f64) -> Self {
         Self {
-            inner: self.inner.clone().pow(-1) * other,
+            inner: self.inner.clone().pow(-1.) * other,
         }
     }
 

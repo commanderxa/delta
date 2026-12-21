@@ -15,11 +15,11 @@ pub fn exp(tensor: &Tensor) -> Tensor {
     Tensor::new(inner)
 }
 
-pub fn pow(tensor: &Tensor, n: i32) -> Tensor {
+pub fn pow(tensor: &Tensor, n: f64) -> Tensor {
     let data = tensor
         .to_vec()
         .iter()
-        .map(|a| a.powi(n))
+        .map(|a| a.powf(n))
         .collect::<Vec<f64>>();
     let shape = tensor.shape();
     let inner = TensorImpl::from_vec(data, &shape);

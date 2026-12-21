@@ -8,7 +8,7 @@ mod tests {
     fn zero_grad() {
         let a = nn::Parameter(delta_tensor::tensor(&[1., 2., 3., 4., 5., 6.], &[2, 3]));
         let b = nn::Parameter(delta_tensor::ones(&[2, 3]));
-        let optim = SGD::new(vec![a.clone(), b.clone()], 1e-3);
+        let mut optim = SGD::new(vec![a.clone(), b.clone()], 1e-3);
         let c = delta_tensor::sum(&(a.0.clone() * b.0.clone()), None, false);
         c.backward();
         assert_ne!(a.grad().unwrap().to_vec().iter().sum::<f64>(), 0.0);
@@ -25,7 +25,7 @@ mod tests {
         // `unused` is not part of the loss, so backward gives it no gradient
         let used = nn::Parameter(delta_tensor::tensor(&[1., 2.], &[2]));
         let unused = nn::Parameter(delta_tensor::tensor(&[3., 4.], &[2]));
-        let optim = SGD::new(vec![used.clone(), unused.clone()], 0.1);
+        let mut optim = SGD::new(vec![used.clone(), unused.clone()], 0.1);
         used.0.clone().sum(None, false).backward();
         assert!(unused.grad().is_none());
         // must not panic, and must leave `unused` as it is
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn optim_step() {
         let mlp = MLP::new([4, 1]);
-        let optim = SGD::new(mlp.parameters(), 1e-1);
+        let mut optim = SGD::new(mlp.parameters(), 1e-1);
         optim.zero_grad();
 
         let x = delta_tensor::randn(&[10, 4]);

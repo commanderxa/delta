@@ -325,12 +325,17 @@ impl Tensor {
         self.inner.borrow().storage.replace(data);
     }
 
-    /// Powers the `Tensor`
-    ///
-    /// Accepts `n` integer in which the `Tensor` will be powered.
-    ///
-    pub fn pow(self, n: i32) -> Tensor {
+    /// `x^n` for every element. `n` may be fractional (`pow(0.5)` is the
+    /// square root); a negative base with a fractional `n` gives NaN, as
+    /// in `f64::powf`. Backward: `n * x^(n-1)`.
+    pub fn pow(self, n: f64) -> Tensor {
         functions::math::pow(&self, n)
+    }
+
+    /// Square root of every element, as `pow(0.5)`. NaN for negative
+    /// elements; the gradient `0.5 / sqrt(x)` is infinite at 0.
+    pub fn sqrt(self) -> Tensor {
+        self.pow(0.5)
     }
 
     /// Turns an op's freshly computed result (a leaf from a kernel) into a
