@@ -42,7 +42,7 @@ losses and optimizers.
   checked against finite differences in [`gradcheck`](crates/delta/tests/gradcheck.rs).
 - **Neural networks**: `Linear`, `relu`, `sigmoid`, `softmax`, `MSELoss`, and a
   `Module` trait for your own layers.
-- **Optimizers**: `SGD`, `Adagrad`, `Adam`, `AdamW` and Lion (`LION` in Rust, `Lion` in Python), with a multi-step learning-rate scheduler.
+- **Optimizers**: `SGD`, `Adagrad`, RMSprop, `Adam`, `AdamW` and Lion (`RMSProp`/`LION` in Rust, `RMSprop`/`Lion` in Python), with a multi-step learning-rate scheduler.
 - **Python**: the same API from Python, built with [PyO3](https://pyo3.rs) and
   [maturin](https://www.maturin.rs).
 

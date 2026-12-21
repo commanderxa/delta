@@ -79,6 +79,7 @@ def test_training_converges():
 ALL = {
     "SGD": lambda p: optim.SGD(p, lr=0.1),
     "Adagrad": lambda p: optim.Adagrad(p, lr=0.1),
+    "RMSprop": lambda p: optim.RMSprop(p, lr=0.1),
     "Adam": lambda p: optim.Adam(p, lr=0.1),
     "AdamW": lambda p: optim.AdamW(p, lr=0.1, weight_decay=0.0),
     "Lion": lambda p: optim.Lion(p, lr=0.1),
@@ -95,6 +96,7 @@ def step_with_grad(opt, layer, g):
 def test_defaults_match_pytorch():
     p = nn.Linear(1, 1).parameters()
     assert optim.Adagrad(p).lr == pytest.approx(1e-2)
+    assert optim.RMSprop(p).lr == pytest.approx(1e-2)
     assert optim.Adam(p).lr == pytest.approx(1e-3)
     assert optim.AdamW(p).lr == pytest.approx(1e-3)
     assert optim.Lion(p).lr == pytest.approx(1e-4)
@@ -130,6 +132,27 @@ def test_adagrad_two_steps():
     assert values(layer.weight)[0] == pytest.approx(w - 0.1 - 0.1 / math.sqrt(5))
 
 
+def test_rmsprop_two_steps():
+    layer = nn.Linear(1, 1, bias=False)
+    w = values(layer.weight)[0]
+    opt = optim.RMSprop(layer.parameters(), lr=0.01, alpha=0.9)
+    v, expected = 0.0, w
+    for g in [2.0, -1.0]:
+        step_with_grad(opt, layer, g)
+        v = 0.9 * v + 0.1 * g * g
+        expected -= 0.01 * g / (math.sqrt(v) + 1e-8)
+    assert values(layer.weight)[0] == pytest.approx(expected)
+
+
+def test_rmsprop_first_step_is_large():
+    # no bias correction: lr / sqrt(1 - alpha) = 10 * lr for alpha = 0.99
+    layer = nn.Linear(1, 1, bias=False)
+    w = values(layer.weight)[0]
+    opt = optim.RMSprop(layer.parameters(), lr=0.01)
+    step_with_grad(opt, layer, 5.0)
+    assert values(layer.weight)[0] == pytest.approx(w - 0.1, abs=1e-6)
+
+
 def test_adamw_weight_decay():
     # a zero gradient leaves only the decay: w * (1 - lr * weight_decay)
     layer = nn.Linear(1, 1, bias=False)
@@ -139,7 +162,7 @@ def test_adamw_weight_decay():
     assert values(layer.weight)[0] == pytest.approx(w * 0.95)
 
 
-@pytest.mark.parametrize("name", ["Adagrad", "Adam", "AdamW", "Lion"])
+@pytest.mark.parametrize("name", ["Adagrad", "RMSprop", "Adam", "AdamW", "Lion"])
 def test_maximize(name):
     layer = nn.Linear(1, 1, bias=False)
     w = values(layer.weight)[0]
@@ -150,7 +173,7 @@ def test_maximize(name):
     assert values(layer.weight)[0] > w
 
 
-@pytest.mark.parametrize("name", ["Adagrad", "Adam", "AdamW", "Lion"])
+@pytest.mark.parametrize("name", ["Adagrad", "RMSprop", "Adam", "AdamW", "Lion"])
 def test_zero_grad_and_change_lr(name):
     layer = nn.Linear(1, 1)
     opt = ALL[name](layer.parameters())
@@ -163,6 +186,7 @@ def test_zero_grad_and_change_lr(name):
 
 @pytest.mark.parametrize("name, lr, steps", [
     ("Adagrad", 0.5, 500),
+    ("RMSprop", 0.01, 1000),
     ("Adam", 0.05, 1000),
     ("AdamW", 0.05, 1000),
     ("Lion", 0.005, 2000),
@@ -175,6 +199,7 @@ def test_new_optimizers_converge(name, lr, steps):
     criterion = nn.MSELoss()
     make = {
         "Adagrad": lambda p: optim.Adagrad(p, lr=lr),
+        "RMSprop": lambda p: optim.RMSprop(p, lr=lr),
         "Adam": lambda p: optim.Adam(p, lr=lr),
         "AdamW": lambda p: optim.AdamW(p, lr=lr, weight_decay=0.0),
         "Lion": lambda p: optim.Lion(p, lr=lr),

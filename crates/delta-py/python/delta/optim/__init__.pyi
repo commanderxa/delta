@@ -27,6 +27,13 @@ class Adagrad(_Optimizer):
 
     def __init__(self, parameters: Sequence[Tensor], lr: float = 1e-2) -> None: ...
 
+class RMSprop(_Optimizer):
+    """`v = α·v + (1-α)·g²; p = p - lr·g / (√v + ε)`"""
+
+    def __init__(
+        self, parameters: Sequence[Tensor], lr: float = 1e-2, alpha: float = 0.99
+    ) -> None: ...
+
 class Adam(_Optimizer):
     """Momentum plus per-element step sizes, with bias correction."""
 

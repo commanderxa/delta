@@ -66,12 +66,14 @@ pub mod adagrad;
 pub mod adam;
 pub mod adamw;
 pub mod lion;
+pub mod rmsprop;
 pub mod sgd;
 
 pub fn register_submodule(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let optim = PyModule::new(py, "_delta.optim")?;
     optim.add_class::<sgd::PySGD>()?;
     optim.add_class::<adagrad::PyAdagrad>()?;
+    optim.add_class::<rmsprop::PyRMSprop>()?;
     optim.add_class::<adam::PyAdam>()?;
     optim.add_class::<adamw::PyAdamW>()?;
     optim.add_class::<lion::PyLion>()?;

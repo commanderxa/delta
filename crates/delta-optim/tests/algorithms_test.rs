@@ -1,11 +1,11 @@
-//! Adagrad, Adam, AdamW and Lion: single steps checked against their
+//! Adagrad, RMSProp, Adam, AdamW and Lion: single steps checked against their
 //! formulas by hand, edge cases, and that each one minimizes a quadratic.
 //!
 //! To give a parameter `w` a chosen gradient `g`, the tests backpropagate
 //! `sum(w * g)`, whose gradient with respect to `w` is exactly `g`.
 
 use delta_nn::Parameter;
-use delta_optim::{Adagrad, Adam, AdamW, LION, Optim};
+use delta_optim::{Adagrad, Adam, AdamW, LION, Optim, RMSProp};
 use delta_tensor::{DType, ones_with, tensor};
 
 fn param(values: &[f64]) -> Parameter {
@@ -203,6 +203,76 @@ fn adagrad_maximize_climbs_the_gradient() {
     assert_close(&w.to_vec(), &[0.1], 1e-9);
 }
 
+// ---- RMSProp ----
+
+/// Two steps worked out with the formula from the doc comment.
+#[test]
+fn rmsprop_two_steps_match_the_formula() {
+    let (lr, beta, eps) = (0.01, 0.9, 1e-8);
+    let w = param(&[0.]);
+    let mut optim = RMSProp::new(vec![w.clone()], lr, beta);
+    step_with_grad(&mut optim, &w, &[2.]);
+    step_with_grad(&mut optim, &w, &[-1.]);
+
+    let (mut v, mut p) = (0.0_f64, 0.0_f64);
+    for g in [2.0_f64, -1.] {
+        v = beta * v + (1. - beta) * g * g;
+        p -= lr * g / (v.sqrt() + eps);
+    }
+    assert_close(&w.to_vec(), &[p], 1e-12);
+}
+
+/// No bias correction: `v = (1-β)·g²` after one step, so the first step is
+/// `lr / √(1-β)` whatever the gradient's size (10·lr for β = 0.99).
+#[test]
+fn rmsprop_first_step_is_lr_over_sqrt_one_minus_beta() {
+    let w = param(&[1., 1.]);
+    let mut optim = RMSProp::new(vec![w.clone()], 0.01, 0.99);
+    step_with_grad(&mut optim, &w, &[3., -1000.]);
+    assert_close(&w.to_vec(), &[0.9, 1.1], 1e-6);
+}
+
+/// The difference from Adagrad: with a constant gradient Adagrad's sum
+/// grows and its steps keep shrinking, while RMSProp's average settles at
+/// `g²` and its steps settle at `lr`.
+#[test]
+fn rmsprop_steps_do_not_vanish_like_adagrad() {
+    let a = param(&[0.]);
+    let r = param(&[0.]);
+    let mut adagrad = Adagrad::new(vec![a.clone()], 0.01);
+    let mut rmsprop = RMSProp::new(vec![r.clone()], 0.01, 0.9);
+    let (mut a_last, mut r_last) = (0., 0.);
+    let (mut a_step, mut r_step) = (0., 0.);
+    for _ in 0..200 {
+        step_with_grad(&mut adagrad, &a, &[1.]);
+        step_with_grad(&mut rmsprop, &r, &[1.]);
+        (a_step, r_step) = (a_last - a.to_vec()[0], r_last - r.to_vec()[0]);
+        (a_last, r_last) = (a.to_vec()[0], r.to_vec()[0]);
+    }
+    // Adagrad: lr / √200 ≈ 0.0007; RMSProp: lr (v has converged to 1)
+    assert!(a_step < 0.001, "{a_step}");
+    assert!((r_step - 0.01).abs() < 1e-6, "{r_step}");
+}
+
+#[test]
+fn rmsprop_maximize_climbs_the_gradient() {
+    let w = param(&[0.]);
+    let mut optim = RMSProp::new(vec![w.clone()], 0.01, 0.99);
+    optim.maximize();
+    step_with_grad(&mut optim, &w, &[2.]);
+    assert_close(&w.to_vec(), &[0.1], 1e-6);
+}
+
+#[test]
+fn rmsprop_keeps_the_parameter_dtype() {
+    let w = Parameter(ones_with(&[2], DType::F32));
+    let mut optim = RMSProp::new(vec![w.clone()], 0.05, 0.75);
+    // first step: lr / √(1-β) = 0.05 / 0.5 = 0.1
+    step_with_grad(&mut optim, &w, &[1., -1.]);
+    assert_eq!(w.0.dtype(), DType::F32);
+    assert_close(&w.to_vec(), &[0.9, 1.1], 1e-6);
+}
+
 // ---- Lion ----
 
 /// Every element moves by exactly `lr`; an element with a zero gradient
@@ -257,6 +327,7 @@ fn all_optimizers_minimize_a_quadratic() {
         "AdamW",
     );
     near_3(minimize_quadratic(|p| Box::new(Adagrad::new(p, 1.)), 500), 1e-2, "Adagrad");
+    near_3(minimize_quadratic(|p| Box::new(RMSProp::new(p, 0.01, 0.99)), 1000), 1e-2, "RMSProp");
     // Lion's steps are always ±lr and its momentum (β2 = 0.99) is slow to
     // turn, so it overshoots and oscillates around the minimum for a while
     near_3(minimize_quadratic(|p| Box::new(LION::new(p, 0.01, (0.9, 0.99))), 2000), 0.05, "Lion");
@@ -278,6 +349,7 @@ fn skip_parameters_without_grad() {
     let all = || vec![used.clone(), unused.clone()];
     let mut optims: Vec<Box<dyn Optim>> = vec![
         Box::new(Adagrad::new(all(), 0.1)),
+        Box::new(RMSProp::new(all(), 0.1, 0.99)),
         Box::new(Adam::new(all(), 0.1, (0.9, 0.999))),
         Box::new(AdamW::new(all(), 0.1, (0.9, 0.999), 0.5)),
         Box::new(LION::new(all(), 0.1, (0.9, 0.99))),

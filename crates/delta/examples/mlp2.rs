@@ -1,17 +1,16 @@
 use delta::{
     Tensor,
     nn::{Forward, Linear, MSELoss, Module},
-    optim::{Adam, Optim},
+    optim::{Optim, RMSProp},
 };
-use delta_optim::RMSProp;
 
 fn main() {
     let epochs = 20;
     let criterion = MSELoss::default();
     let mlp = MLP::new([1, 1]);
     // other choices: SGD::new(mlp.parameters(), 1e-2),
-    // Adagrad::new(mlp.parameters(), 1e-1), LION::new(mlp.parameters(), 1e-2, (0.9, 0.99))
-    // let mut optim = Adam::new(mlp.parameters(), 1e-1, (0.9, 0.999));
+    // Adagrad::new(mlp.parameters(), 1e-1), LION::new(mlp.parameters(), 1e-2, (0.9, 0.99)),
+    // Adam::new(mlp.parameters(), 1e-1, (0.9, 0.999))
     let mut optim = RMSProp::new(mlp.parameters(), 1e-1, 0.9);
 
     let data = vec![

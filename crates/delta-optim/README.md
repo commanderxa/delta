@@ -4,6 +4,8 @@ Optimizers for [DELTA](../../README.md).
 
 - `SGD`: plain stochastic gradient descent
 - `Adagrad`: per-element step sizes from the sum of squared gradients
+- `RMSProp`: like Adagrad, but with a running average, so steps do not
+  shrink forever
 - `Adam` / `AdamW`: momentum + per-element step sizes; `AdamW` adds
   decoupled weight decay
 - `LION`: sign of a momentum, every element moves by `lr`
