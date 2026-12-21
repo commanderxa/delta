@@ -12,6 +12,7 @@ pub use adagrad::Adagrad;
 pub use adam::Adam;
 pub use adamw::AdamW;
 pub use lion::LION;
+pub use rmsprop::RMSProp;
 pub use sgd::SGD;
 
 use delta_nn::Parameter;
